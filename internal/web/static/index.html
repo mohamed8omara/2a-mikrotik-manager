@@ -1,0 +1,166 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>2A MikroTik Manager</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header class="topbar">
+  <div class="brand">
+    <span class="logo">2A</span>
+    <div>
+      <h1>2A MikroTik Manager</h1>
+      <p>كروت الهوت سبوت — شبكة 2A</p>
+    </div>
+  </div>
+  <div class="topbar-side">
+    <span id="status-pill" class="pill pill-muted">جارٍ التحميل…</span>
+    <span id="version" class="muted small"></span>
+  </div>
+</header>
+
+<nav class="tabs">
+  <button class="tab active" data-view="home">الرئيسية</button>
+  <button class="tab" data-view="generate">توليد كروت</button>
+  <button class="tab" data-view="cards">الكروت</button>
+  <button class="tab" data-view="settings">الإعدادات</button>
+</nav>
+
+<main>
+  <!-- الرئيسية -->
+  <section id="view-home" class="view active">
+    <div class="grid stats">
+      <div class="card stat"><span class="stat-label">كروت النهارده</span><strong id="stat-today">0</strong></div>
+      <div class="card stat"><span class="stat-label">إجمالي الكروت</span><strong id="stat-total">0</strong></div>
+      <div class="card stat"><span class="stat-label">قيمة الكروت المتولدة</span><strong id="stat-revenue">0</strong><span class="muted small">جنيه</span></div>
+      <div class="card stat"><span class="stat-label">عدد الدفعات</span><strong id="stat-batches">0</strong></div>
+    </div>
+
+    <div class="card">
+      <div class="card-head">
+        <h2>الاتصال بالراوتر</h2>
+        <button id="btn-refresh" class="ghost">تحديث</button>
+      </div>
+      <div id="router-box" class="router-box">…</div>
+    </div>
+
+    <div class="card">
+      <div class="card-head"><h2>آخر الدفعات</h2></div>
+      <table class="table" id="batches-table">
+        <thead><tr><th>رقم</th><th>الباقة</th><th>العدد</th><th>القيمة</th><th>الوضع</th><th>التاريخ</th><th></th></tr></thead>
+        <tbody></tbody>
+      </table>
+      <p id="batches-empty" class="muted" hidden>لسه مفيش دفعات. ابدأ من «توليد كروت».</p>
+    </div>
+  </section>
+
+  <!-- توليد كروت -->
+  <section id="view-generate" class="view">
+    <div class="card">
+      <div class="card-head"><h2>دفعة جديدة</h2></div>
+      <div id="package-options" class="package-grid"></div>
+
+      <div class="row">
+        <label>عدد الكروت
+          <input id="qty" type="number" min="1" max="1000" value="10">
+        </label>
+        <label>ملاحظة (اختياري)
+          <input id="note" type="text" placeholder="مثال: دفعة أول الشهر">
+        </label>
+      </div>
+      <label class="check">
+        <input id="trial" type="checkbox">
+        <span>دفعة تجريبية (تتعلّم على الكروت إنها تجريبية)</span>
+      </label>
+
+      <div class="actions">
+        <button id="btn-generate" class="primary">ولّد الكروت واكتبها على الراوتر</button>
+        <span id="gen-hint" class="muted small"></span>
+      </div>
+    </div>
+
+    <div class="card" id="result-card" hidden>
+      <div class="card-head"><h2>النتيجة</h2></div>
+      <div id="result-box"></div>
+      <div class="actions">
+        <a id="btn-print" class="button primary" href="#" target="_blank">افتح ملف الطباعة (PDF)</a>
+        <button id="btn-show-batch" class="ghost">اعرض كروت الدفعة</button>
+      </div>
+    </div>
+  </section>
+
+  <!-- الكروت -->
+  <section id="view-cards" class="view">
+    <div class="card">
+      <div class="card-head">
+        <h2>الكروت</h2>
+        <div class="search">
+          <input id="card-search" dir="ltr" type="search" placeholder="ابحث بالكود أو رقم المسلسل">
+          <button id="btn-search" class="ghost">بحث</button>
+        </div>
+      </div>
+      <table class="table" id="cards-table">
+        <thead><tr><th>المسلسل</th><th>الكود</th><th>الباقة</th><th>السعر</th><th>على الراوتر</th><th>الحالة</th><th>التاريخ</th><th></th></tr></thead>
+        <tbody></tbody>
+      </table>
+      <p id="cards-empty" class="muted" hidden>مفيش كروت مطابقة.</p>
+    </div>
+  </section>
+
+  <!-- الإعدادات -->
+  <section id="view-settings" class="view">
+    <div class="card">
+      <div class="card-head"><h2>طريقة التشغيل</h2></div>
+      <div class="radio-row">
+        <label class="radio">
+          <input type="radio" name="mode" value="mock">
+          <div>
+            <strong>وضع تجربة (بدون راوتر)</strong>
+            <p class="muted small">كل حاجة بتشتغل محليًا: التوليد والطباعة والسجل. مفيش اتصال بأي جهاز.</p>
+          </div>
+        </label>
+        <label class="radio">
+          <input type="radio" name="mode" value="router">
+          <div>
+            <strong>راوتر حقيقي (api-ssl)</strong>
+            <p class="muted small">اتصال مشفّر على بورت 8729 بشهادة متحققة. الـ API العادي على 8728 مقفول.</p>
+          </div>
+        </label>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="card-head"><h2>بيانات الراوتر</h2></div>
+      <div class="row">
+        <label>عنوان الراوتر <input id="f-host" dir="ltr" type="text" placeholder="192.168.88.1"></label>
+        <label>البورت <input id="f-port" dir="ltr" type="number" value="8729"></label>
+      </div>
+      <div class="row">
+        <label>يوزر الإدارة <input id="f-user" dir="ltr" type="text" placeholder="2a-cards"></label>
+        <label>الباسورد <input id="f-pass" dir="ltr" type="password" placeholder="اتركه فاضي لو مش عايز تغيّره"></label>
+      </div>
+      <div class="row">
+        <label>ملف شهادة الراوتر (CA) <input id="f-ca" dir="ltr" type="text" placeholder="C:\2a\router-ca.crt"></label>
+        <label>أو بصمة الشهادة SHA-256 <input id="f-fp" dir="ltr" type="text" placeholder="AB:CD:…"></label>
+      </div>
+      <label>اسم السيرفر في الشهادة (اختياري) <input id="f-sn" dir="ltr" type="text" placeholder="ينفع تسيبه فاضي"></label>
+      <p class="muted small">لازم تحدد ملف CA أو بصمة الشهادة. البرنامج مش بيتخطى التحقق من الشهادة في أي حالة.</p>
+      <div class="actions">
+        <button id="btn-save" class="primary">حفظ وتجربة الاتصال</button>
+        <span id="save-hint" class="muted small"></span>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="card-head"><h2>سجل العمليات</h2></div>
+      <ul id="events" class="events"></ul>
+    </div>
+  </section>
+</main>
+
+<div id="toast" class="toast" hidden></div>
+<script src="app.js"></script>
+</body>
+</html>

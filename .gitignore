@@ -1,0 +1,13 @@
+# built binaries
+dist/
+*.exe
+2a-mikrotik-manager
+2a-linux
+
+# local data (cards database, settings, mock router)
+data/
+
+# editor / OS noise
+.DS_Store
+Thumbs.db
+*.swp

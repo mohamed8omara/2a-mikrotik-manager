@@ -1,0 +1,13 @@
+{
+  "mode": "mock",
+  "router": {
+    "host": "192.168.88.1",
+    "port": 8729,
+    "user": "2a-cards",
+    "password": "",
+    "ca_file": "C:\\2a\\2a-ca.crt",
+    "fingerprint_sha256": "",
+    "server_name": "",
+    "timeout_sec": 10
+  }
+}
