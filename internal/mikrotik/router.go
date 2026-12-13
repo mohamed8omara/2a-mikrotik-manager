@@ -24,6 +24,19 @@ type HotspotUser struct {
 	LimitUptime     string `json:"limit_uptime"`
 	Comment         string `json:"comment"`
 	Disabled        bool   `json:"disabled"`
+	// counters kept by the router for this user
+	BytesIn  int64  `json:"bytes_in"`
+	BytesOut int64  `json:"bytes_out"`
+	Uptime   string `json:"uptime"`
+}
+
+// Used returns the traffic this card has consumed so far.
+func (u HotspotUser) Used() int64 { return u.BytesIn + u.BytesOut }
+
+// UsageSimulator is implemented by the mock router only: it fabricates traffic
+// so the dashboard can be exercised without hardware.
+type UsageSimulator interface {
+	SimulateUsage() error
 }
 
 // ActiveSession is one currently connected client.
@@ -47,6 +60,7 @@ type Router interface {
 	ListUsers(ctx context.Context) ([]HotspotUser, error)
 	RemoveUser(ctx context.Context, name string) error
 	SetUserDisabled(ctx context.Context, name string, disabled bool) error
+	SetUserLimits(ctx context.Context, name string, limitBytes int64, limitUptime string) error
 	ActiveSessions(ctx context.Context) ([]ActiveSession, error)
 	Close() error
 }

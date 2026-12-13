@@ -37,8 +37,8 @@ func TestAlphabetHasNoConfusingCharacters(t *testing.T) {
 
 func TestFormatBytes(t *testing.T) {
 	cases := map[int64]string{
-		500 * 1024 * 1024:  "500 ميجا",
-		1024 * 1024 * 1024: "1 جيجا",
+		500 * 1000 * 1000:  "500 ميجا",
+		1000 * 1000 * 1000: "1 جيجا",
 	}
 	for in, want := range cases {
 		if got := FormatBytes(in); got != want {

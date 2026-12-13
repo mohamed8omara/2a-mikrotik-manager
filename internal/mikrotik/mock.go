@@ -22,7 +22,13 @@ type Mock struct {
 
 type mockState struct {
 	Profiles map[string]string `json:"profiles"`
-	Users    []HotspotUser     `json:"users"`
+	Users    []mockUser        `json:"users"`
+}
+
+// mockUser adds the "currently online" flag the real device keeps elsewhere.
+type mockUser struct {
+	HotspotUser
+	Active bool `json:"active"`
 }
 
 // NewMock loads (or creates) the mock router state file.
@@ -97,14 +103,17 @@ func (m *Mock) AddUser(ctx context.Context, u HotspotUser) error {
 			return fmt.Errorf("الكارت %s موجود بالفعل على الراوتر", u.Name)
 		}
 	}
-	m.state.Users = append(m.state.Users, u)
+	m.state.Users = append(m.state.Users, mockUser{HotspotUser: u})
 	return m.save()
 }
 
 func (m *Mock) ListUsers(ctx context.Context) ([]HotspotUser, error) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
-	out := append([]HotspotUser(nil), m.state.Users...)
+	out := make([]HotspotUser, 0, len(m.state.Users))
+	for _, u := range m.state.Users {
+		out = append(out, u.HotspotUser)
+	}
 	sort.Slice(out, func(i, j int) bool { return out[i].Name < out[j].Name })
 	return out, nil
 }
@@ -134,7 +143,85 @@ func (m *Mock) SetUserDisabled(ctx context.Context, name string, disabled bool) 
 }
 
 func (m *Mock) ActiveSessions(ctx context.Context) ([]ActiveSession, error) {
-	return []ActiveSession{}, nil
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	out := []ActiveSession{}
+	for _, u := range m.state.Users {
+		if !u.Active {
+			continue
+		}
+		out = append(out, ActiveSession{
+			User:     u.Name,
+			Address:  "10.5.50." + itoa(int(u.BytesIn%200)+10),
+			MAC:      "02:00:00:" + hex2(int(u.BytesOut%250)) + ":" + hex2(int(u.BytesIn%250)) + ":01",
+			Uptime:   u.Uptime,
+			BytesIn:  u.BytesIn,
+			BytesOut: u.BytesOut,
+			Profile:  u.Profile,
+		})
+	}
+	return out, nil
+}
+
+func itoa(n int) string {
+	if n == 0 {
+		return "0"
+	}
+	var b []byte
+	for n > 0 {
+		b = append([]byte{byte('0' + n%10)}, b...)
+		n /= 10
+	}
+	return string(b)
+}
+
+func hex2(n int) string {
+	const hexdigits = "0123456789abcdef"
+	return string([]byte{hexdigits[(n/16)%16], hexdigits[n%16]})
+}
+
+// SetUserLimits rewrites the limits of one card in the mock device.
+func (m *Mock) SetUserLimits(ctx context.Context, name string, limitBytes int64, limitUptime string) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	for i := range m.state.Users {
+		if m.state.Users[i].Name == name {
+			if limitBytes > 0 {
+				m.state.Users[i].LimitBytesTotal = limitBytes
+			}
+			if limitUptime != "" {
+				m.state.Users[i].LimitUptime = limitUptime
+			}
+			return m.save()
+		}
+	}
+	return fmt.Errorf("الكارت %s غير موجود على الراوتر", name)
+}
+
+// SimulateUsage fabricates traffic for the dashboard demo: a few cards get
+// random usage, one of them goes online.
+func (m *Mock) SimulateUsage() error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if len(m.state.Users) == 0 {
+		return errors.New("مفيش كروت في وضع التجربة تحاكي عليها")
+	}
+	for i := range m.state.Users {
+		u := &m.state.Users[i]
+		if u.LimitBytesTotal == 0 {
+			continue
+		}
+		// deterministic spread: every third card gets usage
+		if i%3 != 0 {
+			continue
+		}
+		used := u.LimitBytesTotal / int64(2+i%4)
+		u.BytesIn = used * 3 / 4
+		u.BytesOut = used - u.BytesIn
+		u.Uptime = fmt.Sprintf("%dh%02dm", 1+i%3, (i*7)%60)
+		u.Active = i%2 == 0
+	}
+	return m.save()
 }
 
 func (m *Mock) Close() error { return nil }

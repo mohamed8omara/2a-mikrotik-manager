@@ -7,7 +7,9 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"strconv"
 	"strings"
+	"time"
 )
 
 // Package is one hotspot offer. The profile carries the shared settings
@@ -24,14 +26,15 @@ type Package struct {
 }
 
 // DefaultPackages are the two offers محمد set: 500 MB / 2h / 5 EGP and
-// 1 GB / 3h / 10 EGP. Sizes are binary (MiB/GiB).
+// 1 GB / 3h / 10 EGP. Sizes are decimal (500,000,000 and 1,000,000,000 bytes)
+// to match what the ISP bills and what the customer expects from "500 ميجا".
 func DefaultPackages() []Package {
 	return []Package{
 		{
 			ID:          "p500",
 			Title:       "500 ميجا / ساعتين",
 			Profile:     "hs-500m-2h",
-			LimitBytes:  500 * 1024 * 1024,
+			LimitBytes:  500 * 1000 * 1000,
 			LimitUptime: "2h",
 			PriceEGP:    5,
 			RateLimit:   "2M/2M",
@@ -40,7 +43,7 @@ func DefaultPackages() []Package {
 			ID:          "p1g",
 			Title:       "1 جيجا / 3 ساعات",
 			Profile:     "hs-1g-3h",
-			LimitBytes:  1024 * 1024 * 1024,
+			LimitBytes:  1000 * 1000 * 1000,
 			LimitUptime: "3h",
 			PriceEGP:    10,
 			RateLimit:   "2M/2M",
@@ -111,14 +114,18 @@ func SpacedCode(code string) string {
 // FormatBytes renders a byte count the way the shop talks about it.
 func FormatBytes(b int64) string {
 	const (
-		mib = 1024 * 1024
-		gib = 1024 * mib
+		mb = 1000 * 1000
+		gb = 1000 * mb
 	)
 	switch {
-	case b >= gib && b%gib == 0:
-		return fmt.Sprintf("%d جيجا", b/gib)
-	case b >= mib:
-		v := float64(b) / mib
+	case b >= gb:
+		v := float64(b) / gb
+		if v == float64(int64(v)) {
+			return fmt.Sprintf("%d جيجا", int64(v))
+		}
+		return fmt.Sprintf("%.1f جيجا", v)
+	case b >= mb:
+		v := float64(b) / mb
 		if v == float64(int64(v)) {
 			return fmt.Sprintf("%d ميجا", int64(v))
 		}
@@ -126,6 +133,72 @@ func FormatBytes(b int64) string {
 	default:
 		return fmt.Sprintf("%d بايت", b)
 	}
+}
+
+// ParseUptime reads a RouterOS uptime string ("2h", "3h30m", "01:30:00").
+func ParseUptime(u string) time.Duration {
+	u = strings.TrimSpace(u)
+	if u == "" {
+		return 0
+	}
+	if strings.Contains(u, ":") {
+		parts := strings.Split(u, ":")
+		var d time.Duration
+		mults := []time.Duration{time.Hour, time.Minute, time.Second}
+		offset := len(mults) - len(parts)
+		for i, p := range parts {
+			n, err := strconv.Atoi(strings.TrimSpace(p))
+			if err != nil {
+				return d
+			}
+			d += time.Duration(n) * mults[offset+i]
+		}
+		return d
+	}
+	var d time.Duration
+	num := ""
+	for _, r := range u {
+		switch {
+		case r >= '0' && r <= '9':
+			num += string(r)
+		case r == 'w' || r == 'd' || r == 'h' || r == 'm' || r == 's':
+			n, err := strconv.Atoi(num)
+			if err != nil {
+				return d
+			}
+			num = ""
+			switch r {
+			case 'w':
+				d += time.Duration(n) * 7 * 24 * time.Hour
+			case 'd':
+				d += time.Duration(n) * 24 * time.Hour
+			case 'h':
+				d += time.Duration(n) * time.Hour
+			case 'm':
+				d += time.Duration(n) * time.Minute
+			case 's':
+				d += time.Duration(n) * time.Second
+			}
+		}
+	}
+	return d
+}
+
+// FormatUptime writes a duration the way RouterOS reads it ("2h30m").
+func FormatUptime(d time.Duration) string {
+	if d <= 0 {
+		return ""
+	}
+	h := int(d / time.Hour)
+	m := int((d % time.Hour) / time.Minute)
+	out := ""
+	if h > 0 {
+		out += strconv.Itoa(h) + "h"
+	}
+	if m > 0 || out == "" {
+		out += strconv.Itoa(m) + "m"
+	}
+	return out
 }
 
 // UptimeLabel turns RouterOS uptime ("2h", "3h", "01:30:00") into Arabic.

@@ -330,6 +330,8 @@ func (c *Client) ListUsers(ctx context.Context) ([]HotspotUser, error) {
 	out := make([]HotspotUser, 0, len(rep.Records))
 	for _, r := range rep.Records {
 		bytesTotal, _ := strconv.ParseInt(r["limit-bytes-total"], 10, 64)
+		in, _ := strconv.ParseInt(r["bytes-in"], 10, 64)
+		outBytes, _ := strconv.ParseInt(r["bytes-out"], 10, 64)
 		out = append(out, HotspotUser{
 			Name:            r["name"],
 			Password:        r["password"],
@@ -338,6 +340,9 @@ func (c *Client) ListUsers(ctx context.Context) ([]HotspotUser, error) {
 			LimitUptime:     r["limit-uptime"],
 			Comment:         r["comment"],
 			Disabled:        r["disabled"] == "true",
+			BytesIn:         in,
+			BytesOut:        outBytes,
+			Uptime:          r["uptime"],
 		})
 	}
 	return out, nil
@@ -384,6 +389,29 @@ func (c *Client) SetUserDisabled(ctx context.Context, name string, disabled bool
 	}
 	if rep.Trap {
 		return fmt.Errorf("تعديل الكارت %s: %s", name, trapMessage(rep))
+	}
+	return nil
+}
+
+// SetUserLimits rewrites the hard limits of one card (used when extending it).
+func (c *Client) SetUserLimits(ctx context.Context, name string, limitBytes int64, limitUptime string) error {
+	id, err := c.findUserID(name)
+	if err != nil {
+		return err
+	}
+	words := []string{"/ip/hotspot/user/set", "=.id=" + id}
+	if limitBytes > 0 {
+		words = append(words, "=limit-bytes-total="+strconv.FormatInt(limitBytes, 10))
+	}
+	if limitUptime != "" {
+		words = append(words, "=limit-uptime="+limitUptime)
+	}
+	rep, err := c.run(words...)
+	if err != nil {
+		return err
+	}
+	if rep.Trap {
+		return fmt.Errorf("تعديل حدود الكارت %s: %s", name, trapMessage(rep))
 	}
 	return nil
 }

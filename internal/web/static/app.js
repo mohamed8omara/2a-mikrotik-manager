@@ -1,4 +1,5 @@
 const state = { data: null, selectedPackage: null, lastBatch: null };
+let currentPeriod = "today";
 
 const $ = (sel) => document.querySelector(sel);
 const el = (tag, cls, text) => {
@@ -43,9 +44,9 @@ function tdLtr(text) {
 }
 
 function bytesLabel(bytes) {
-  const gib = 1024 * 1024 * 1024, mib = 1024 * 1024;
-  if (bytes >= gib) return (bytes / gib) + " جيجا";
-  return Math.round(bytes / mib) + " ميجا";
+  const gb = 1000 * 1000 * 1000, mbUnit = 1000 * 1000;
+  if (bytes >= gb) return (bytes / gb) + " جيجا";
+  return Math.round(bytes / mbUnit) + " ميجا";
 }
 
 function uptimeLabel(u) {
@@ -325,6 +326,9 @@ function switchView(name) {
   document.querySelectorAll(".tab").forEach((t) => t.classList.toggle("active", t.dataset.view === name));
   document.querySelectorAll(".view").forEach((v) => v.classList.toggle("active", v.id === "view-" + name));
   if (name === "cards") loadCards($("#card-search").value);
+  if (name === "live") loadLive();
+  if (name === "money") loadAccounting();
+  if (name === "reports") loadReport(currentPeriod);
   if (name === "settings") loadEvents();
   if (name === "home") { loadBatches(); }
 }
@@ -334,6 +338,30 @@ document.addEventListener("DOMContentLoaded", async () => {
   $("#btn-generate").addEventListener("click", generate);
   $("#btn-save").addEventListener("click", saveSettings);
   $("#btn-probe").addEventListener("click", probeCertificate);
+  $("#btn-live-refresh").addEventListener("click", () => loadLive());
+  $("#btn-money-refresh").addEventListener("click", () => loadAccounting());
+  $("#btn-calc").addEventListener("click", runCalc);
+  $("#btn-mock-usage").addEventListener("click", async () => {
+    try { await api("/api/mock/usage", { method: "POST" }); toast("تم توليد استهلاك وهمي"); loadLive(); }
+    catch (e) { toast(e.message, true); }
+  });
+  $("#live-search").addEventListener("input", (e) => { liveState.search = e.target.value; renderLive(); });
+  document.querySelectorAll("#live-filters .chip").forEach((chip) => {
+    chip.addEventListener("click", () => {
+      document.querySelectorAll("#live-filters .chip").forEach((c) => c.classList.remove("active"));
+      chip.classList.add("active");
+      liveState.filter = chip.dataset.filter;
+      renderLive();
+    });
+  });
+  document.querySelectorAll("#report-periods .chip").forEach((chip) => {
+    chip.addEventListener("click", () => {
+      document.querySelectorAll("#report-periods .chip").forEach((c) => c.classList.remove("active"));
+      chip.classList.add("active");
+      currentPeriod = chip.dataset.period;
+      loadReport(currentPeriod);
+    });
+  });
   $("#btn-refresh").addEventListener("click", async () => { await loadState(); await loadBatches(); });
   $("#btn-search").addEventListener("click", () => loadCards($("#card-search").value));
   $("#card-search").addEventListener("keydown", (e) => { if (e.key === "Enter") loadCards($("#card-search").value); });
@@ -391,4 +419,221 @@ async function probeCertificate() {
     box.hidden = true;
     toast(e.message, true);
   }
+}
+
+// ---------- المتابعة ----------
+const liveState = { cards: [], filter: "all", search: "" };
+
+const stateLabel = {
+  active: "شغال دلوقتي",
+  new: "لسه ما بدأش",
+  idle: "مستخدم ومش متصل",
+  finished: "خلص",
+  disabled: "موقوف",
+  missing: "مش على الراوتر",
+};
+const stateClass = {
+  active: "tag", new: "tag", idle: "tag warn", finished: "tag off", disabled: "tag off", missing: "tag warn",
+};
+
+function mb(bytes) {
+  // decimal, the same way the shop and the ISP count
+  const mbUnit = 1000 * 1000, gbUnit = 1000 * mbUnit;
+  if (bytes >= gbUnit) return (bytes / gbUnit).toFixed(2).replace(/\.00$/, "") + " جيجا";
+  return Math.round(bytes / mbUnit) + " ميجا";
+}
+
+async function loadLive() {
+  const data = await api("/api/live-cards");
+  liveState.cards = data.cards || [];
+  $("#live-mock-actions").hidden = data.mode !== "mock";
+  renderLive();
+}
+
+function renderLive() {
+  const tbody = $("#live-table tbody");
+  tbody.innerHTML = "";
+  const q = liveState.search.trim().toLowerCase();
+  const rows = liveState.cards.filter((c) => {
+    if (liveState.filter !== "all" && c.state !== liveState.filter) return false;
+    if (!q) return true;
+    return (c.code || "").toLowerCase().includes(q)
+      || String(c.serial).includes(q)
+      || (c.customer_name || "").toLowerCase().includes(q)
+      || (c.customer_phone || "").includes(q);
+  });
+  $("#live-empty").hidden = rows.length > 0;
+  rows.forEach((c) => {
+    const tr = el("tr");
+    tr.append(
+      el("td", "", String(c.serial).padStart(6, "0")),
+      el("td", "code", c.code),
+      el("td", "", packageTitle(c.package_id)),
+      (() => { const td = el("td"); td.append(el("span", stateClass[c.state] || "tag", stateLabel[c.state] || c.state)); return td; })(),
+      (() => { const td = el("td", "num"); td.textContent = c.used_bytes ? mb(c.used_bytes) : "0"; return td; })(),
+      (() => {
+        const td = el("td");
+        const pct = c.limit_bytes ? Math.max(0, Math.round((c.remaining_bytes / c.limit_bytes) * 100)) : 0;
+        td.className = "num";
+        td.append(el("div", "", c.limit_bytes ? mb(c.remaining_bytes) + " (" + pct + "%)" : "—"));
+        const bar = el("div", "mini-bar");
+        const fill = el("span", pct <= 15 ? "low" : "");
+        fill.style.width = pct + "%";
+        bar.append(fill);
+        td.append(bar);
+        return td;
+      })(),
+      (() => { const td = el("td"); td.dir = "ltr"; td.textContent = c.uptime || "—"; return td; })(),
+      (() => { const td = el("td"); td.dir = "ltr"; td.textContent = c.active ? (c.address || "") + " " + (c.mac || "") : "—"; return td; })(),
+      el("td", "", c.customer_name ? c.customer_name + (c.customer_phone ? " · " + c.customer_phone : "") : "—"),
+    );
+    const td = el("td");
+    const ext = el("button", "link-btn", "تمدید");
+    ext.addEventListener("click", () => extendCard(c.code, 100));
+    const toggle = el("button", "link-btn", c.disabled ? "تشغيل" : "إيقاف");
+    toggle.addEventListener("click", async () => {
+      try {
+        await api("/api/cards/" + c.code + (c.disabled ? "/enable" : "/disable"), { method: "POST" });
+        toast("تم"); loadLive();
+      } catch (e) { toast(e.message, true); }
+    });
+    const who = el("button", "link-btn", "زبون");
+    who.addEventListener("click", () => setCustomer(c.code, c.customer_name, c.customer_phone));
+    td.append(ext, toggle, who);
+    tr.append(td);
+    tbody.append(tr);
+  });
+}
+
+async function extendCard(code, mbValue) {
+  const input = prompt("تمدید كام ميجا للكارت " + code + "؟ (افتراضي 100)", String(mbValue));
+  if (input === null) return;
+  const val = parseInt(input, 10);
+  if (!val || val <= 0) { toast("رقم غير صالح", true); return; }
+  try {
+    const res = await api("/api/cards/" + code + "/extend", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ bytes: val * 1024 * 1024 }),
+    });
+    toast("الحد الجديد " + mb(res.limit_bytes));
+    loadLive();
+  } catch (e) { toast(e.message, true); }
+}
+
+async function setCustomer(code, name, phone) {
+  const n = prompt("اسم الزبون للكارت " + code + ":", name || "");
+  if (n === null) return;
+  const p = prompt("رقم التليفون (اختياري):", phone || "");
+  if (p === null) return;
+  try {
+    await api("/api/cards/" + code + "/customer", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ name: n, phone: p }),
+    });
+    toast("تم حفظ بيانات الزبون");
+    loadLive();
+  } catch (e) { toast(e.message, true); }
+}
+
+// ---------- الحساب ----------
+async function loadAccounting() {
+  const a = await api("/api/accounting");
+  $("#acc-total").textContent = a.total;
+  $("#acc-total-value").textContent = a.total_value;
+  $("#acc-opened").textContent = a.opened;
+  $("#acc-opened-value").textContent = a.opened_value;
+  $("#acc-stock").textContent = a.in_stock;
+  $("#acc-stock-value").textContent = a.in_stock_value;
+  $("#acc-today").textContent = a.today_value;
+  $("#acc-today-count").textContent = a.today_opened;
+  $("#acc-month").textContent = a.month_value;
+  $("#acc-month-count").textContent = a.month_opened;
+  const note = $("#acc-note");
+  note.innerHTML = "";
+  note.append((a.mode === "mock" ? "وضع تجربة — الأرقام من الراوتر الوهمي. " : "من الراوتر مباشرة. ") + "آخر تحديث ");
+  const stamp = el("span", "", a.as_of);
+  stamp.dir = "ltr";
+  note.append(stamp);
+  const tbody = $("#acc-table tbody");
+  tbody.innerHTML = "";
+  (a.by_package || []).forEach((p) => {
+    const tr = el("tr");
+    tr.append(
+      el("td", "", p.title),
+      el("td", "", p.price_egp + " جنيه"),
+      el("td", "", String(p.total)),
+      el("td", "", p.total_value + " جنيه"),
+      el("td", "", String(p.opened)),
+      el("td", "", p.opened_value + " جنيه"),
+      el("td", "", String(p.in_stock)),
+      el("td", "", p.in_stock_value + " جنيه"),
+    );
+    tbody.append(tr);
+  });
+}
+
+// ---------- التقارير ----------
+async function loadReport(period) {
+  const rep = await api("/api/reports?period=" + period);
+  $("#rep-revenue").textContent = rep.revenue_egp;
+  $("#rep-sold").textContent = rep.cards_sold;
+  $("#rep-drawer").textContent = rep.in_drawer;
+  $("#rep-active").textContent = rep.active_now;
+  $("#rep-finished").textContent = rep.finished;
+  $("#rep-avg").textContent = rep.avg_used_bytes ? mb(rep.avg_used_bytes) : "0";
+  const usedPct = rep.cap_bytes ? Math.min(100, (rep.consumed_bytes / rep.cap_bytes) * 100) : 0;
+  const bar = $("#quota-bar");
+  bar.style.width = usedPct.toFixed(1) + "%";
+  bar.className = "bar-fill" + (rep.low_quota ? " low" : "");
+  $("#quota-used").textContent = "مستهلك " + mb(rep.consumed_bytes) + " من " + mb(rep.cap_bytes);
+  $("#quota-left").textContent = "فاضل " + rep.remaining_percent.toFixed(1) + "% (" + mb(rep.remaining_bytes) + ")";
+  const banner = $("#quota-banner");
+  if (rep.low_quota) {
+    banner.hidden = false;
+    banner.textContent = "تنبيه: فاضل " + rep.remaining_percent.toFixed(1) + "% من الباقة (أقل من " + rep.low_quota_percent + "%). جهّز تجديد الباقة.";
+  } else {
+    banner.hidden = true;
+  }
+  const tbody = $("#rep-table tbody");
+  tbody.innerHTML = "";
+  (rep.by_package || []).forEach((p) => {
+    const tr = el("tr");
+    tr.append(el("td", "", p.title), el("td", "", String(p.count)), el("td", "", p.revenue_egp + " جنيه"));
+    tbody.append(tr);
+  });
+  $("#rep-top").textContent = rep.top_consumer_code
+    ? "أكتر كارت استهلك: " + rep.top_consumer_code + " (" + mb(rep.top_consumer_bytes) + ")"
+    : "";
+}
+
+async function runCalc() {
+  const counts = {
+    p500: parseInt($("#calc-p500").value, 10) || 0,
+    p1g: parseInt($("#calc-p1g").value, 10) || 0,
+  };
+  const capGb = parseFloat($("#calc-cap").value) || 0;
+  const { result } = await api("/api/calculator", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ counts, cap_gb: capGb }),
+  });
+  const box = $("#calc-box");
+  box.hidden = false;
+  box.innerHTML = "";
+  box.append(
+    kv("عدد الكروت", String(result.cards_total)),
+    kv("هياخدوا", mb(result.used_bytes)),
+    kv("من باقة", mb(result.cap_bytes)),
+    kv("فاضل", mb(result.remaining_bytes)),
+  );
+  if (result.over_by > 0) {
+    const d = el("div", "kv warn-box");
+    d.append(el("span", "", "تحذير"), el("strong", "", "العدد ده أكبر من الباقة بـ " + mb(result.over_by)));
+    box.append(d);
+  }
+  (state.data.packages || []).forEach((p) => {
+    box.append(kv("يكفي كام كارت من " + p.title, String(result.possible[p.id] ?? 0)));
+  });
 }

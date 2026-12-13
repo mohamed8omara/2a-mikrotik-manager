@@ -14,6 +14,11 @@ type Config struct {
 	// Mode is "mock" (no router) or "router" (real api-ssl connection).
 	Mode   string          `json:"mode"`
 	Router mikrotik.Config `json:"router"`
+	// PackageCapBytes is the internet quota bought per month (reports and
+	// calculator). Default 300 GiB.
+	PackageCapBytes int64 `json:"package_cap_bytes"`
+	// LowQuotaPercent is the remaining-quota threshold that raises the warning.
+	LowQuotaPercent int `json:"low_quota_percent"`
 }
 
 func Default() Config {
@@ -25,6 +30,8 @@ func Default() Config {
 			User:       "2a-cards",
 			TimeoutSec: 10,
 		},
+		PackageCapBytes: int64(300) * 1000 * 1000 * 1000,
+		LowQuotaPercent: 15,
 	}
 }
 
@@ -52,6 +59,12 @@ func Load(path string) (Config, error) {
 	}
 	if c.Router.TimeoutSec == 0 {
 		c.Router.TimeoutSec = 10
+	}
+	if c.PackageCapBytes == 0 {
+		c.PackageCapBytes = int64(300) * 1000 * 1000 * 1000
+	}
+	if c.LowQuotaPercent == 0 {
+		c.LowQuotaPercent = 15
 	}
 	return c, nil
 }

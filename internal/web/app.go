@@ -156,6 +156,11 @@ func (a *App) Routes() http.Handler {
 	mux.HandleFunc("/api/cards", a.handleCards)
 	mux.HandleFunc("/api/cards/", a.handleCardAction)
 	mux.HandleFunc("/api/events", a.handleEvents)
+	mux.HandleFunc("/api/live-cards", a.handleLiveCards)
+	mux.HandleFunc("/api/reports", a.handleReport)
+	mux.HandleFunc("/api/accounting", a.handleAccounting)
+	mux.HandleFunc("/api/calculator", a.handleCalculator)
+	mux.HandleFunc("/api/mock/usage", a.handleMockUsage)
 	mux.HandleFunc("/api/print/", a.handlePrint)
 	mux.HandleFunc("/", a.handleStatic)
 	return mux
@@ -400,6 +405,12 @@ func (a *App) handleCardAction(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		a.Store.Log("card_delete", "حذف الكارت "+c.Code)
+	case r.Method == http.MethodPost && action == "extend":
+		a.handleCardExtend(w, r, c.Code)
+		return
+	case r.Method == http.MethodPost && action == "customer":
+		a.handleCardCustomer(w, r, c.Code)
+		return
 	case r.Method == http.MethodPost && action == "disable":
 		if err := rt.SetUserDisabled(ctx, c.Code, true); err != nil {
 			writeErr(w, 502, err.Error())

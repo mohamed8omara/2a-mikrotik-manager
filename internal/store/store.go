@@ -27,17 +27,22 @@ type Batch struct {
 }
 
 type Card struct {
-	ID          int64  `json:"id"`
-	BatchID     int64  `json:"batch_id"`
-	Serial      int64  `json:"serial"`
-	Code        string `json:"code"`
-	PackageID   string `json:"package_id"`
-	PriceEGP    int    `json:"price_egp"`
-	CreatedAt   string `json:"created_at"`
-	OnRouter    bool   `json:"on_router"`
-	RouterError string `json:"router_error"`
-	Disabled    bool   `json:"disabled"`
-	PrintedAt   string `json:"printed_at"`
+	ID            int64  `json:"id"`
+	BatchID       int64  `json:"batch_id"`
+	Serial        int64  `json:"serial"`
+	Code          string `json:"code"`
+	PackageID     string `json:"package_id"`
+	PriceEGP      int    `json:"price_egp"`
+	CreatedAt     string `json:"created_at"`
+	OnRouter      bool   `json:"on_router"`
+	RouterError   string `json:"router_error"`
+	Disabled      bool   `json:"disabled"`
+	PrintedAt     string `json:"printed_at"`
+	ExtraBytes    int64  `json:"extra_bytes"`
+	CustomerName  string `json:"customer_name"`
+	CustomerPhone string `json:"customer_phone"`
+	// OpenedAt is when the card first showed usage on the router (the sale).
+	OpenedAt string `json:"opened_at"`
 }
 
 func Open(path string) (*Store, error) {
@@ -96,7 +101,48 @@ func (s *Store) migrate() error {
 			return fmt.Errorf("تهيئة قاعدة البيانات: %w", err)
 		}
 	}
+	// columns added after the first version
+	extra := []struct{ name, typ string }{
+		{"extra_bytes", "INTEGER NOT NULL DEFAULT 0"},
+		{"customer_name", "TEXT NOT NULL DEFAULT ''"},
+		{"customer_phone", "TEXT NOT NULL DEFAULT ''"},
+		{"opened_at", "TEXT NOT NULL DEFAULT ''"},
+	}
+	for _, c := range extra {
+		if err := s.addColumn("cards", c.name, c.typ); err != nil {
+			return err
+		}
+	}
 	return nil
+}
+
+// addColumn adds a column if the table does not have it yet.
+func (s *Store) addColumn(table, name, typ string) error {
+	rows, err := s.db.Query(`PRAGMA table_info(` + table + `)`)
+	if err != nil {
+		return err
+	}
+	defer rows.Close()
+	found := false
+	for rows.Next() {
+		var cid, notnull, pk int
+		var cname, ctype string
+		var dflt any
+		if err := rows.Scan(&cid, &cname, &ctype, &notnull, &dflt, &pk); err != nil {
+			return err
+		}
+		if cname == name {
+			found = true
+		}
+	}
+	if err := rows.Err(); err != nil {
+		return err
+	}
+	if found {
+		return nil
+	}
+	_, err = s.db.Exec(`ALTER TABLE ` + table + ` ADD COLUMN ` + name + ` ` + typ)
+	return err
 }
 
 func now() string { return time.Now().Format(time.RFC3339) }
@@ -137,6 +183,62 @@ func (s *Store) CodeExists(code string) (bool, error) {
 
 func (s *Store) UpdateCardRouter(id int64, onRouter bool, errMsg string) error {
 	_, err := s.db.Exec(`UPDATE cards SET on_router=?, router_error=? WHERE id=?`, onRouter, errMsg, id)
+	return err
+}
+
+// AllCards returns every card, newest first, for the live dashboard.
+func (s *Store) AllCards(limit int) ([]Card, error) {
+	rows, err := s.db.Query(`SELECT id, batch_id, serial, code, package_id, price_egp, created_at, on_router, router_error, disabled, printed_at, extra_bytes, customer_name, customer_phone, opened_at
+		FROM cards ORDER BY id DESC LIMIT ?`, limit)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []Card
+	for rows.Next() {
+		var c Card
+		if err := rows.Scan(&c.ID, &c.BatchID, &c.Serial, &c.Code, &c.PackageID, &c.PriceEGP, &c.CreatedAt, &c.OnRouter, &c.RouterError, &c.Disabled, &c.PrintedAt, &c.ExtraBytes, &c.CustomerName, &c.CustomerPhone, &c.OpenedAt); err != nil {
+			return nil, err
+		}
+		out = append(out, c)
+	}
+	return out, rows.Err()
+}
+
+// AddCardExtraBytes records an extension made on the router.
+func (s *Store) AddCardExtraBytes(code string, extra int64) error {
+	_, err := s.db.Exec(`UPDATE cards SET extra_bytes = extra_bytes + ? WHERE code=?`, extra, code)
+	return err
+}
+
+// SetCardCustomer stores who bought a card.
+func (s *Store) SetCardCustomer(code, name, phone string) error {
+	_, err := s.db.Exec(`UPDATE cards SET customer_name=?, customer_phone=? WHERE code=?`, name, phone, code)
+	return err
+}
+
+// CardsSince returns cards created at or after the given RFC3339 timestamp.
+func (s *Store) CardsSince(since string) ([]Card, error) {
+	rows, err := s.db.Query(`SELECT id, batch_id, serial, code, package_id, price_egp, created_at, on_router, router_error, disabled, printed_at, extra_bytes, customer_name, customer_phone, opened_at
+		FROM cards WHERE created_at >= ? ORDER BY id DESC`, since)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []Card
+	for rows.Next() {
+		var c Card
+		if err := rows.Scan(&c.ID, &c.BatchID, &c.Serial, &c.Code, &c.PackageID, &c.PriceEGP, &c.CreatedAt, &c.OnRouter, &c.RouterError, &c.Disabled, &c.PrintedAt, &c.ExtraBytes, &c.CustomerName, &c.CustomerPhone, &c.OpenedAt); err != nil {
+			return nil, err
+		}
+		out = append(out, c)
+	}
+	return out, rows.Err()
+}
+
+// SetCardOpened records the moment a card first showed usage (the sale).
+func (s *Store) SetCardOpened(code, ts string) error {
+	_, err := s.db.Exec(`UPDATE cards SET opened_at=? WHERE code=? AND opened_at=''`, ts, code)
 	return err
 }
 
@@ -189,7 +291,7 @@ func (s *Store) Batches(limit int) ([]Batch, error) {
 }
 
 func (s *Store) CardsByBatch(batchID int64) ([]Card, error) {
-	rows, err := s.db.Query(`SELECT id, batch_id, serial, code, package_id, price_egp, created_at, on_router, router_error, disabled, printed_at
+	rows, err := s.db.Query(`SELECT id, batch_id, serial, code, package_id, price_egp, created_at, on_router, router_error, disabled, printed_at, extra_bytes, customer_name, customer_phone, opened_at
 		FROM cards WHERE batch_id=? ORDER BY serial`, batchID)
 	if err != nil {
 		return nil, err
@@ -198,7 +300,7 @@ func (s *Store) CardsByBatch(batchID int64) ([]Card, error) {
 	var out []Card
 	for rows.Next() {
 		var c Card
-		if err := rows.Scan(&c.ID, &c.BatchID, &c.Serial, &c.Code, &c.PackageID, &c.PriceEGP, &c.CreatedAt, &c.OnRouter, &c.RouterError, &c.Disabled, &c.PrintedAt); err != nil {
+		if err := rows.Scan(&c.ID, &c.BatchID, &c.Serial, &c.Code, &c.PackageID, &c.PriceEGP, &c.CreatedAt, &c.OnRouter, &c.RouterError, &c.Disabled, &c.PrintedAt, &c.ExtraBytes, &c.CustomerName, &c.CustomerPhone, &c.OpenedAt); err != nil {
 			return nil, err
 		}
 		out = append(out, c)
@@ -209,8 +311,8 @@ func (s *Store) CardsByBatch(batchID int64) ([]Card, error) {
 // SearchCards finds cards by code or serial.
 func (s *Store) SearchCards(q string, limit int) ([]Card, error) {
 	like := "%" + q + "%"
-	rows, err := s.db.Query(`SELECT id, batch_id, serial, code, package_id, price_egp, created_at, on_router, router_error, disabled, printed_at
-		FROM cards WHERE code LIKE ? OR CAST(serial AS TEXT) LIKE ? ORDER BY id DESC LIMIT ?`, like, like, limit)
+	rows, err := s.db.Query(`SELECT id, batch_id, serial, code, package_id, price_egp, created_at, on_router, router_error, disabled, printed_at, extra_bytes, customer_name, customer_phone, opened_at
+		FROM cards WHERE code LIKE ? OR CAST(serial AS TEXT) LIKE ? OR customer_name LIKE ? ORDER BY id DESC LIMIT ?`, like, like, like, limit)
 	if err != nil {
 		return nil, err
 	}
@@ -218,7 +320,7 @@ func (s *Store) SearchCards(q string, limit int) ([]Card, error) {
 	var out []Card
 	for rows.Next() {
 		var c Card
-		if err := rows.Scan(&c.ID, &c.BatchID, &c.Serial, &c.Code, &c.PackageID, &c.PriceEGP, &c.CreatedAt, &c.OnRouter, &c.RouterError, &c.Disabled, &c.PrintedAt); err != nil {
+		if err := rows.Scan(&c.ID, &c.BatchID, &c.Serial, &c.Code, &c.PackageID, &c.PriceEGP, &c.CreatedAt, &c.OnRouter, &c.RouterError, &c.Disabled, &c.PrintedAt, &c.ExtraBytes, &c.CustomerName, &c.CustomerPhone, &c.OpenedAt); err != nil {
 			return nil, err
 		}
 		out = append(out, c)
@@ -228,9 +330,9 @@ func (s *Store) SearchCards(q string, limit int) ([]Card, error) {
 
 func (s *Store) Card(code string) (*Card, error) {
 	var c Card
-	err := s.db.QueryRow(`SELECT id, batch_id, serial, code, package_id, price_egp, created_at, on_router, router_error, disabled, printed_at
+	err := s.db.QueryRow(`SELECT id, batch_id, serial, code, package_id, price_egp, created_at, on_router, router_error, disabled, printed_at, extra_bytes, customer_name, customer_phone, opened_at
 		FROM cards WHERE code=?`, code).
-		Scan(&c.ID, &c.BatchID, &c.Serial, &c.Code, &c.PackageID, &c.PriceEGP, &c.CreatedAt, &c.OnRouter, &c.RouterError, &c.Disabled, &c.PrintedAt)
+		Scan(&c.ID, &c.BatchID, &c.Serial, &c.Code, &c.PackageID, &c.PriceEGP, &c.CreatedAt, &c.OnRouter, &c.RouterError, &c.Disabled, &c.PrintedAt, &c.ExtraBytes, &c.CustomerName, &c.CustomerPhone, &c.OpenedAt)
 	if err != nil {
 		return nil, err
 	}

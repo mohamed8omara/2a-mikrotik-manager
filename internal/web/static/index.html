@@ -25,6 +25,9 @@
   <button class="tab active" data-view="home">الرئيسية</button>
   <button class="tab" data-view="generate">توليد كروت</button>
   <button class="tab" data-view="cards">الكروت</button>
+  <button class="tab" data-view="live">المتابعة</button>
+  <button class="tab" data-view="money">الحساب</button>
+  <button class="tab" data-view="reports">التقارير</button>
   <button class="tab" data-view="settings">الإعدادات</button>
 </nav>
 
@@ -109,6 +112,118 @@
     </div>
   </section>
 
+  <!-- المتابعة -->
+  <section id="view-live" class="view">
+    <div class="card">
+      <div class="card-head">
+        <h2>مين متصل وفاضل كام</h2>
+        <div class="search">
+          <input id="live-search" dir="ltr" type="search" placeholder="ابحث بالكود أو المسلسل أو اسم الزبون">
+          <button id="btn-live-refresh" class="ghost">تحديث</button>
+        </div>
+      </div>
+      <div class="chips" id="live-filters">
+        <button class="chip active" data-filter="all">الكل</button>
+        <button class="chip" data-filter="active">شغال دلوقتي</button>
+        <button class="chip" data-filter="new">لسه ما بدأش</button>
+        <button class="chip" data-filter="idle">مستخدم ومش متصل</button>
+        <button class="chip" data-filter="finished">خلص</button>
+        <button class="chip" data-filter="disabled">موقوف</button>
+      </div>
+      <div class="actions" id="live-mock-actions" hidden>
+        <button id="btn-mock-usage" class="ghost">محاكاة استخدام (وضع تجربة)</button>
+        <span class="muted small">بيولّد استهلاك وهمي عشان تشوف اللوحة شغالة من غير راوتر.</span>
+      </div>
+      <table class="table" id="live-table">
+        <thead><tr>
+          <th>المسلسل</th><th>الكود</th><th>الباقة</th><th>الحالة</th>
+          <th>استهلك</th><th>فاضل</th><th>الوقت</th><th>الجهاز</th><th>الزبون</th><th></th>
+        </tr></thead>
+        <tbody></tbody>
+      </table>
+      <p id="live-empty" class="muted" hidden>مفيش كروت مطابقة.</p>
+    </div>
+  </section>
+
+  <!-- الحساب -->
+  <section id="view-money" class="view">
+    <div class="card">
+      <div class="card-head">
+        <h2>الحساب</h2>
+        <div class="search"><button id="btn-money-refresh" class="ghost">تحديث</button></div>
+      </div>
+      <div class="grid stats">
+        <div class="card stat"><span class="stat-label">إجمالي الكروت المتولدة</span><strong id="acc-total">0</strong><span class="muted small">كارت · <span id="acc-total-value">0</span> جنيه</span></div>
+        <div class="card stat"><span class="stat-label">كروت اتفتحت (اتباعت)</span><strong id="acc-opened">0</strong><span class="muted small">كارت · <span id="acc-opened-value">0</span> جنيه</span></div>
+        <div class="card stat"><span class="stat-label">كروت في المخزن (ما اتفتحتش)</span><strong id="acc-stock">0</strong><span class="muted small">كارت · <span id="acc-stock-value">0</span> جنيه</span></div>
+        <div class="card stat"><span class="stat-label">فلوس النهارده</span><strong id="acc-today">0</strong><span class="muted small">جنيه · <span id="acc-today-count">0</span> كارت</span></div>
+        <div class="card stat"><span class="stat-label">فلوس الشهر</span><strong id="acc-month">0</strong><span class="muted small">جنيه · <span id="acc-month-count">0</span> كارت</span></div>
+      </div>
+      <p class="muted small" id="acc-note"></p>
+      <h3>التفصيل حسب الباقة</h3>
+      <table class="table" id="acc-table">
+        <thead><tr>
+          <th>الباقة</th><th>السعر</th><th>متولد</th><th>قيمته</th>
+          <th>اتفتح</th><th>قيمته</th><th>في المخزن</th><th>قيمته</th>
+        </tr></thead>
+        <tbody></tbody>
+      </table>
+      <p class="muted small">«اتفتح» يعني الكارت عليه استهلاك أو وقته بدأ يعدّ على الراوتر. اللي لسه صفر بيتحسب في المخزن.</p>
+    </div>
+  </section>
+
+  <!-- التقارير -->
+  <section id="view-reports" class="view">
+    <div class="card">
+      <div class="card-head">
+        <h2>التقارير</h2>
+        <div class="chips" id="report-periods">
+          <button class="chip active" data-period="today">النهارده</button>
+          <button class="chip" data-period="week">آخر 7 أيام</button>
+          <button class="chip" data-period="month">الشهر</button>
+          <button class="chip" data-period="all">الكل</button>
+        </div>
+      </div>
+      <div id="quota-banner" class="banner" hidden></div>
+      <div class="grid stats">
+        <div class="card stat"><span class="stat-label">الإيراد في الفترة</span><strong id="rep-revenue">0</strong><span class="muted small">جنيه</span></div>
+        <div class="card stat"><span class="stat-label">كروت اتباعت</span><strong id="rep-sold">0</strong></div>
+        <div class="card stat"><span class="stat-label">في الدرج (ما بدأتش)</span><strong id="rep-drawer">0</strong></div>
+        <div class="card stat"><span class="stat-label">شغال دلوقتي</span><strong id="rep-active">0</strong></div>
+        <div class="card stat"><span class="stat-label">خلصوا</span><strong id="rep-finished">0</strong></div>
+        <div class="card stat"><span class="stat-label">متوسط الاستهلاك للكارت</span><strong id="rep-avg">0</strong></div>
+      </div>
+
+      <h3>استهلاك الباقة</h3>
+      <div class="bar-wrap">
+        <div class="bar"><div id="quota-bar" class="bar-fill"></div></div>
+        <div class="bar-legend">
+          <span id="quota-used">—</span>
+          <span id="quota-left">—</span>
+        </div>
+      </div>
+
+      <h3>حسب الباقة</h3>
+      <table class="table" id="rep-table">
+        <thead><tr><th>الباقة</th><th>عدد الكروت</th><th>الإيراد</th></tr></thead>
+        <tbody></tbody>
+      </table>
+      <p class="muted small" id="rep-top"></p>
+    </div>
+
+    <div class="card">
+      <div class="card-head"><h2>حاسبة الباقة</h2></div>
+      <p class="muted small">اكتب عدد الكروت اللي عايز تطبعها من كل باقة، وشوف هتاخد كام من الباقة وفاضل كام.</p>
+      <div class="row">
+        <label>عدد كروت 500 ميجا <input id="calc-p500" dir="ltr" type="number" min="0" value="100"></label>
+        <label>عدد كروت 1 جيجا <input id="calc-p1g" dir="ltr" type="number" min="0" value="100"></label>
+        <label>سعة الباقة (جيجا) <input id="calc-cap" dir="ltr" type="number" min="1" value="300"></label>
+      </div>
+      <div class="actions"><button id="btn-calc" class="primary">احسب</button></div>
+      <div id="calc-box" class="router-box" hidden></div>
+    </div>
+  </section>
+
   <!-- الإعدادات -->
   <section id="view-settings" class="view">
     <div class="card">
@@ -146,6 +261,10 @@
         <label>أو بصمة الشهادة SHA-256 <input id="f-fp" dir="ltr" type="text" placeholder="AB:CD:…"></label>
       </div>
       <label>اسم السيرفر في الشهادة (اختياري) <input id="f-sn" dir="ltr" type="text" placeholder="ينفع تسيبه فاضي"></label>
+      <div class="row">
+        <label>سعة باقة النت (جيجا) <input id="f-cap" dir="ltr" type="number" min="1" value="300"></label>
+        <label>تنبيه لما فاضل (%) <input id="f-lowq" dir="ltr" type="number" min="1" max="99" value="15"></label>
+      </div>
       <p class="muted small">لازم تحدد ملف CA أو بصمة الشهادة. البرنامج مش بيتخطى التحقق من الشهادة في أي حالة.</p>
       <div class="actions">
         <button id="btn-probe" class="ghost">افحص شهادة الراوتر (بدون تسجيل دخول)</button>
