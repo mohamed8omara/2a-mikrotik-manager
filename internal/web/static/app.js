@@ -333,6 +333,7 @@ document.addEventListener("DOMContentLoaded", async () => {
   document.querySelectorAll(".tab").forEach((t) => t.addEventListener("click", () => switchView(t.dataset.view)));
   $("#btn-generate").addEventListener("click", generate);
   $("#btn-save").addEventListener("click", saveSettings);
+  $("#btn-probe").addEventListener("click", probeCertificate);
   $("#btn-refresh").addEventListener("click", async () => { await loadState(); await loadBatches(); });
   $("#btn-search").addEventListener("click", () => loadCards($("#card-search").value));
   $("#card-search").addEventListener("keydown", (e) => { if (e.key === "Enter") loadCards($("#card-search").value); });
@@ -346,3 +347,48 @@ document.addEventListener("DOMContentLoaded", async () => {
   const start = (location.hash || "").replace("#", "");
   if (start && document.getElementById("view-" + start)) switchView(start);
 });
+
+async function probeCertificate() {
+  const hint = $("#probe-hint");
+  const box = $("#probe-box");
+  hint.textContent = "بيتصل…";
+  try {
+    const info = await api("/api/probe", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        host: $("#f-host").value,
+        port: parseInt($("#f-port").value, 10) || 8729,
+        server_name: $("#f-sn").value,
+      }),
+    });
+    hint.textContent = "";
+    box.hidden = false;
+    box.innerHTML = "";
+    box.append(
+      kv("البصمة SHA-256", info.fingerprint_sha256),
+      kv("صادرة لـ", info.subject || "—"),
+      kv("جهة الإصدار", info.issuer || "—"),
+      kv("صالحة من", info.not_before),
+      kv("صالحة لحد", info.not_after),
+      kv("إصدار TLS", info.tls_version + " · " + info.cipher),
+      kv("العنوان", info.address),
+    );
+    (info.warnings || []).forEach((w) => {
+      const d = el("div", "kv warn-box");
+      d.append(el("span", "", "تنبيه"), el("strong", "", w));
+      box.append(d);
+    });
+    const use = el("button", "ghost", "استخدم البصمة دي");
+    use.addEventListener("click", () => {
+      $("#f-fp").value = info.fingerprint_sha256;
+      $("#f-ca").value = "";
+      toast("البصمة اتحطت — قارنها باللي على الراوتر قبل ما تحفظ");
+    });
+    box.append(use);
+  } catch (e) {
+    hint.textContent = "";
+    box.hidden = true;
+    toast(e.message, true);
+  }
+}

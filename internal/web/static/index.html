@@ -148,6 +148,11 @@
       <label>اسم السيرفر في الشهادة (اختياري) <input id="f-sn" dir="ltr" type="text" placeholder="ينفع تسيبه فاضي"></label>
       <p class="muted small">لازم تحدد ملف CA أو بصمة الشهادة. البرنامج مش بيتخطى التحقق من الشهادة في أي حالة.</p>
       <div class="actions">
+        <button id="btn-probe" class="ghost">افحص شهادة الراوتر (بدون تسجيل دخول)</button>
+        <span id="probe-hint" class="muted small"></span>
+      </div>
+      <div id="probe-box" class="router-box" hidden></div>
+      <div class="actions">
         <button id="btn-save" class="primary">حفظ وتجربة الاتصال</button>
         <span id="save-hint" class="muted small"></span>
       </div>

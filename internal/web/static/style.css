@@ -132,3 +132,7 @@ input:focus { outline: 2px solid #bfe0cf; border-color: var(--green); }
 .search input { margin: 0; width: 240px; }
 
 input[dir=ltr] { text-align: left; direction: ltr; }
+
+.warn-box { border-color: #f0cfa8; background: #fff8ef; }
+.warn-box strong { font-size: 13px; line-height: 1.5; }
+.router-box button { grid-column: 1 / -1; justify-self: start; }

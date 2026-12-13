@@ -149,6 +149,7 @@ func (a *App) Routes() http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc("/api/state", a.handleState)
 	mux.HandleFunc("/api/connect", a.handleConnect)
+	mux.HandleFunc("/api/probe", a.handleProbe)
 	mux.HandleFunc("/api/sessions", a.handleSessions)
 	mux.HandleFunc("/api/batches", a.handleBatches)
 	mux.HandleFunc("/api/batches/", a.handleBatchDetail)
@@ -256,6 +257,45 @@ func (a *App) handleConnect(w http.ResponseWriter, r *http.Request) {
 	a.connect()
 	a.Store.Log("connect", "محاولة اتصال ("+cfg.Mode+")")
 	a.handleState(w, r)
+}
+
+// handleProbe reads the certificate the router presents on api-ssl without
+// sending any credentials. Used to check an unfamiliar device (for example a
+// clone board) before anything is trusted or written.
+func (a *App) handleProbe(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodPost {
+		writeErr(w, 405, "طريقة غير مسموحة")
+		return
+	}
+	var body struct {
+		Host       string `json:"host"`
+		Port       int    `json:"port"`
+		ServerName string `json:"server_name"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+		writeErr(w, 400, "طلب غير صالح")
+		return
+	}
+	a.mu.Lock()
+	cfg := a.cfg.Router
+	a.mu.Unlock()
+	if body.Host != "" {
+		cfg.Host = strings.TrimSpace(body.Host)
+	}
+	if body.Port != 0 {
+		cfg.Port = body.Port
+	}
+	if body.ServerName != "" {
+		cfg.ServerName = strings.TrimSpace(body.ServerName)
+	}
+	ctx, cancel := context.WithTimeout(r.Context(), time.Duration(cfg.TimeoutSec+5)*time.Second)
+	defer cancel()
+	info, err := mikrotik.Probe(ctx, cfg)
+	if err != nil {
+		writeErr(w, 502, mikrotik.DescribeTLSFailure(err))
+		return
+	}
+	writeJSON(w, info)
 }
 
 func (a *App) handleSessions(w http.ResponseWriter, r *http.Request) {

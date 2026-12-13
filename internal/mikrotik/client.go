@@ -130,7 +130,7 @@ func Dial(ctx context.Context, c Config) (*Client, error) {
 	d := &net.Dialer{Timeout: c.timeout()}
 	conn, err := tls.DialWithDialer(d, "tcp", c.address(), tlsCfg)
 	if err != nil {
-		return nil, fmt.Errorf("فشل الاتصال بـ %s: %w", c.address(), err)
+		return nil, fmt.Errorf("فشل الاتصال بـ %s: %s", c.address(), DescribeTLSFailure(err))
 	}
 	cl := &Client{cfg: c, conn: conn, rd: bufio.NewReader(conn), verified: verified}
 	if err := cl.login(); err != nil {
