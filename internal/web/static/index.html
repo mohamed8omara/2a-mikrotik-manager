@@ -254,11 +254,15 @@
       </div>
       <div class="row">
         <label>يوزر الإدارة <input id="f-user" dir="ltr" type="text" placeholder="2a-cards"></label>
-        <label>الباسورد <input id="f-pass" dir="ltr" type="password" placeholder="اتركه فاضي لو مش عايز تغيّره"></label>
+        <label>الباسورد <input id="f-pass" dir="ltr" type="password" placeholder="اتركه فاضي لو مش عايز تغيّره">
+          <span id="pass-note" class="muted small"></span>
+        </label>
       </div>
       <div class="row">
         <label>ملف شهادة الراوتر (CA) <input id="f-ca" dir="ltr" type="text" placeholder="C:\2a\router-ca.crt"></label>
-        <label>أو بصمة الشهادة SHA-256 <input id="f-fp" dir="ltr" type="text" placeholder="AB:CD:…"></label>
+        <label>أو بصمة الشهادة SHA-256 <input id="f-fp" dir="ltr" type="text" placeholder="AB:CD:…">
+          <span class="muted small">البصمة بتتقرأ من الشهادة قبل أي تحقق. لازم تطابق البصمة اللي شايفها على الراوتر نفسه (WinBox → System → Certificates → 2a-ssl) قبل ما تستخدمها مع باسورد حقيقي.</span>
+        </label>
       </div>
       <label>اسم السيرفر في الشهادة (اختياري) <input id="f-sn" dir="ltr" type="text" placeholder="ينفع تسيبه فاضي"></label>
       <div class="row">

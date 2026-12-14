@@ -194,7 +194,7 @@ func (s *Store) AllCards(limit int) ([]Card, error) {
 		return nil, err
 	}
 	defer rows.Close()
-	var out []Card
+	out := make([]Card, 0)
 	for rows.Next() {
 		var c Card
 		if err := rows.Scan(&c.ID, &c.BatchID, &c.Serial, &c.Code, &c.PackageID, &c.PriceEGP, &c.CreatedAt, &c.OnRouter, &c.RouterError, &c.Disabled, &c.PrintedAt, &c.ExtraBytes, &c.CustomerName, &c.CustomerPhone, &c.OpenedAt); err != nil {
@@ -225,7 +225,7 @@ func (s *Store) CardsSince(since string) ([]Card, error) {
 		return nil, err
 	}
 	defer rows.Close()
-	var out []Card
+	out := make([]Card, 0)
 	for rows.Next() {
 		var c Card
 		if err := rows.Scan(&c.ID, &c.BatchID, &c.Serial, &c.Code, &c.PackageID, &c.PriceEGP, &c.CreatedAt, &c.OnRouter, &c.RouterError, &c.Disabled, &c.PrintedAt, &c.ExtraBytes, &c.CustomerName, &c.CustomerPhone, &c.OpenedAt); err != nil {
@@ -279,7 +279,7 @@ func (s *Store) Batches(limit int) ([]Batch, error) {
 		return nil, err
 	}
 	defer rows.Close()
-	var out []Batch
+	out := make([]Batch, 0)
 	for rows.Next() {
 		var b Batch
 		if err := rows.Scan(&b.ID, &b.CreatedAt, &b.PackageID, &b.Qty, &b.PriceEGP, &b.IsTrial, &b.Note, &b.RouterMode, &b.PrintedAt); err != nil {
@@ -297,7 +297,7 @@ func (s *Store) CardsByBatch(batchID int64) ([]Card, error) {
 		return nil, err
 	}
 	defer rows.Close()
-	var out []Card
+	out := make([]Card, 0)
 	for rows.Next() {
 		var c Card
 		if err := rows.Scan(&c.ID, &c.BatchID, &c.Serial, &c.Code, &c.PackageID, &c.PriceEGP, &c.CreatedAt, &c.OnRouter, &c.RouterError, &c.Disabled, &c.PrintedAt, &c.ExtraBytes, &c.CustomerName, &c.CustomerPhone, &c.OpenedAt); err != nil {
@@ -317,7 +317,7 @@ func (s *Store) SearchCards(q string, limit int) ([]Card, error) {
 		return nil, err
 	}
 	defer rows.Close()
-	var out []Card
+	out := make([]Card, 0)
 	for rows.Next() {
 		var c Card
 		if err := rows.Scan(&c.ID, &c.BatchID, &c.Serial, &c.Code, &c.PackageID, &c.PriceEGP, &c.CreatedAt, &c.OnRouter, &c.RouterError, &c.Disabled, &c.PrintedAt, &c.ExtraBytes, &c.CustomerName, &c.CustomerPhone, &c.OpenedAt); err != nil {
@@ -392,7 +392,7 @@ func (s *Store) Events(limit int) ([]Event, error) {
 		return nil, err
 	}
 	defer rows.Close()
-	var out []Event
+	out := make([]Event, 0)
 	for rows.Next() {
 		var e Event
 		if err := rows.Scan(&e.TS, &e.Kind, &e.Message); err != nil {

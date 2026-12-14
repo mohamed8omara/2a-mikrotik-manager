@@ -21,7 +21,7 @@ type Config struct {
 	Host     string `json:"host"`
 	Port     int    `json:"port"`
 	User     string `json:"user"`
-	Password string `json:"password"`
+	Password string `json:"password,omitempty"`
 	// CAFile is a PEM file holding the router's certificate or the CA that
 	// signed it. Preferred: the client verifies the chain properly.
 	CAFile string `json:"ca_file"`
@@ -111,10 +111,10 @@ func buildTLS(c Config) (*tls.Config, string, error) {
 
 // Client talks to RouterOS 6 over the binary API on api-ssl (8729).
 type Client struct {
-	cfg    Config
-	conn   net.Conn
-	rd     *bufio.Reader
-	info   *Info
+	cfg      Config
+	conn     net.Conn
+	rd       *bufio.Reader
+	info     *Info
 	verified string
 }
 
@@ -234,10 +234,10 @@ func (c *Client) Close() error {
 
 func (c *Client) readInfo(ctx context.Context) (*Info, error) {
 	info := &Info{
-		Mode:      "router",
-		Transport: fmt.Sprintf("api-ssl :%d", c.cfg.port()),
+		Mode:       "router",
+		Transport:  fmt.Sprintf("api-ssl :%d", c.cfg.port()),
 		VerifiedBy: c.verified,
-		Address:   c.cfg.address(),
+		Address:    c.cfg.address(),
 	}
 	if rep, err := c.run("/system/identity/print"); err == nil && len(rep.Records) > 0 {
 		info.Identity = rep.Records[0]["name"]

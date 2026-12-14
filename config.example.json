@@ -4,10 +4,12 @@
     "host": "192.168.88.1",
     "port": 8729,
     "user": "2a-cards",
-    "password": "",
     "ca_file": "C:\\2a\\2a-ca.crt",
     "fingerprint_sha256": "",
     "server_name": "",
     "timeout_sec": 10
-  }
+  },
+  "password_enc": "",
+  "package_cap_bytes": 300000000000,
+  "low_quota_percent": 15
 }

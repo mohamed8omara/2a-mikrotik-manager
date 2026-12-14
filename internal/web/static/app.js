@@ -143,14 +143,23 @@ function fillSettings() {
   $("#f-ca").value = d.router.ca_file || "";
   $("#f-fp").value = d.router.fingerprint_sha256 || "";
   $("#f-sn").value = d.router.server_name || "";
+  const note = $("#pass-note");
+  if (d.password_store === "dpapi") {
+    note.textContent = d.password_saved
+      ? "الباسورد محفوظ مشفّر بحساب ويندوز بتاعك (DPAPI) — مش نص صريح في أي ملف."
+      : "مفيش باسورد محفوظ. اكتبه هنا وهيتخزن مشفّر بحساب ويندوز بتاعك.";
+  } else {
+    note.textContent = "على النظام ده الباسورد مش بيتخزن — هيتحفظ في الذاكرة للجلسة دي بس وهتكتبه تاني بعد إعادة التشغيل.";
+  }
 }
 
 async function loadBatches() {
   const { batches } = await api("/api/batches");
+  const list = batches || [];
   const tbody = $("#batches-table tbody");
   tbody.innerHTML = "";
-  $("#batches-empty").hidden = batches.length > 0;
-  batches.forEach((b) => {
+  $("#batches-empty").hidden = list.length > 0;
+  list.forEach((b) => {
     const tr = el("tr");
     tr.append(
       el("td", "", String(b.id)),
@@ -178,7 +187,8 @@ function packageTitle(id) {
 }
 
 async function loadCards(q) {
-  const { cards } = await api("/api/cards" + (q ? "?q=" + encodeURIComponent(q) : ""));
+  const { cards: rawCards } = await api("/api/cards" + (q ? "?q=" + encodeURIComponent(q) : ""));
+  const cards = rawCards || [];
   const tbody = $("#cards-table tbody");
   tbody.innerHTML = "";
   $("#cards-empty").hidden = cards.length > 0;
@@ -215,7 +225,8 @@ async function cardAction(code, action, method) {
 }
 
 async function showBatch(id) {
-  const { cards } = await api("/api/batches/" + id);
+  const { cards: rawBatchCards } = await api("/api/batches/" + id);
+  const cards = rawBatchCards || [];
   state.lastBatch = id;
   switchView("cards");
   const tbody = $("#cards-table tbody");
@@ -238,7 +249,8 @@ async function showBatch(id) {
 }
 
 async function loadEvents() {
-  const { events } = await api("/api/events");
+  const { events: rawEvents } = await api("/api/events");
+  const events = rawEvents || [];
   const ul = $("#events");
   ul.innerHTML = "";
   events.forEach((e) => {
@@ -409,9 +421,17 @@ async function probeCertificate() {
     });
     const use = el("button", "ghost", "استخدم البصمة دي");
     use.addEventListener("click", () => {
+      const ok = confirm(
+        "البصمة دي اتقرأت من الشهادة من غير أي تحقق.\n\n" +
+        "قبل ما تستخدمها مع باسورد حقيقي: افتح WinBox → System → Certificates → 2a-ssl " +
+        "وقارن البصمة اللي هناك بالبصمة اللي فوق. لو مش متطابقة بالحرف، متستخدمهاش — " +
+        "استخدم ملف CA متصدّر من الراوتر نفسه.\n\n" +
+        "البصمة:\n" + info.fingerprint_sha256 + "\n\nتحطها في الخانة؟"
+      );
+      if (!ok) return;
       $("#f-fp").value = info.fingerprint_sha256;
       $("#f-ca").value = "";
-      toast("البصمة اتحطت — قارنها باللي على الراوتر قبل ما تحفظ");
+      toast("البصمة اتحطت — لازم تطابق اللي على الراوتر قبل الحفظ");
     });
     box.append(use);
   } catch (e) {

@@ -16,6 +16,7 @@ import (
 	"2a-hotspot-cards/internal/config"
 	"2a-hotspot-cards/internal/mikrotik"
 	"2a-hotspot-cards/internal/pdfsheet"
+	"2a-hotspot-cards/internal/secret"
 	"2a-hotspot-cards/internal/store"
 )
 
@@ -47,6 +48,10 @@ func New(dataDir string) (*App, error) {
 	cfg, err := config.Load(a.CfgPath)
 	if err != nil {
 		return nil, err
+	}
+	// the password lives encrypted in the file; keep the clear value in memory
+	if pw, derr := config.DecryptPassword(cfg); derr == nil && pw != "" {
+		cfg.Router.Password = pw
 	}
 	a.cfg = cfg
 	st, err := store.Open(dataDir + "/2a.db")
@@ -134,6 +139,14 @@ func (a *App) Details(p cards.Package) string {
 	return fmt.Sprintf("الحد %s · المدة %s · جهاز واحد", cards.FormatBytes(p.LimitBytes), cards.UptimeLabel(p.LimitUptime))
 }
 
+// passwordStoreLabel tells the settings screen how the password is kept.
+func passwordStoreLabel() string {
+	if secret.Available() {
+		return "dpapi"
+	}
+	return "memory"
+}
+
 func writeJSON(w http.ResponseWriter, v any) {
 	w.Header().Set("Content-Type", "application/json; charset=utf-8")
 	json.NewEncoder(w).Encode(v)
@@ -175,6 +188,10 @@ type stateResponse struct {
 	DataDir   string          `json:"data_dir"`
 	Version   string          `json:"version"`
 	Router    routerView      `json:"router"`
+	// password handling for the settings screen
+	PasswordSaved bool   `json:"password_saved"` // survives a restart
+	PasswordSet   bool   `json:"password_set"`   // available for this run
+	PasswordStore string `json:"password_store"`
 }
 
 type routerView struct {
@@ -194,13 +211,16 @@ func (a *App) handleState(w http.ResponseWriter, r *http.Request) {
 	a.mu.Unlock()
 	st, _ := a.Store.Stats()
 	writeJSON(w, stateResponse{
-		Mode:      cfg.Mode,
-		Info:      info,
-		LastError: lastErr,
-		Packages:  a.Packages,
-		Stats:     st,
-		DataDir:   a.DataDir,
-		Version:   Version,
+		Mode:          cfg.Mode,
+		Info:          info,
+		LastError:     lastErr,
+		Packages:      a.Packages,
+		Stats:         st,
+		DataDir:       a.DataDir,
+		Version:       Version,
+		PasswordSaved: cfg.PasswordEnc != "",
+		PasswordSet:   cfg.PasswordEnc != "" || cfg.Router.Password != "",
+		PasswordStore: passwordStoreLabel(),
 		Router: routerView{
 			Host:              cfg.Router.Host,
 			Port:              cfg.Router.Port,
@@ -246,8 +266,11 @@ func (a *App) handleConnect(w http.ResponseWriter, r *http.Request) {
 	if body.User != "" {
 		a.cfg.Router.User = strings.TrimSpace(body.User)
 	}
+	storeErr := error(nil)
 	if body.Password != "" {
-		a.cfg.Router.Password = body.Password
+		updated, err := config.SetPassword(a.cfg, body.Password)
+		a.cfg = updated
+		storeErr = err
 	}
 	a.cfg.Router.CAFile = strings.TrimSpace(body.CAFile)
 	a.cfg.Router.FingerprintSHA256 = strings.TrimSpace(body.FingerprintSHA256)
@@ -261,6 +284,10 @@ func (a *App) handleConnect(w http.ResponseWriter, r *http.Request) {
 	}
 	a.connect()
 	a.Store.Log("connect", "محاولة اتصال ("+cfg.Mode+")")
+	if storeErr != nil {
+		// the password still works for this run, it just cannot be saved
+		a.Store.Log("password", "الباسورد مش هيتخزن: "+storeErr.Error())
+	}
 	a.handleState(w, r)
 }
 
