@@ -16,14 +16,17 @@ func (a *App) handleDiscover(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, 405, "طريقة غير مسموحة")
 		return
 	}
-	ctx, cancel := context.WithTimeout(r.Context(), 12*time.Second)
+	ctx, cancel := context.WithTimeout(r.Context(), 14*time.Second)
 	defer cancel()
-	res := discovery.Discover(ctx, 6*time.Second)
 
 	a.mu.Lock()
 	host := a.cfg.Router.Host
 	mode := a.cfg.Mode
 	a.mu.Unlock()
+
+	// The address he used last time is tried first, even when it is on a
+	// different network than the laptop.
+	res := discovery.Discover(ctx, 6*time.Second, host)
 	for i := range res.Devices {
 		res.Devices[i].Current = res.Devices[i].Address == host
 	}

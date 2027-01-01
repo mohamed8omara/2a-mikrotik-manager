@@ -16,7 +16,9 @@ func friendlyError(host, mode, errText string) string {
 	}
 	low := strings.ToLower(errText)
 	switch {
-	case strings.Contains(errText, "لا يوجد إعداد للتحقق"), strings.Contains(errText, "شهادة"):
+	case strings.Contains(errText, "لا يوجد إعداد للتحقق"):
+		return "لسه ما اعتمدناش بصمة الراوتر ده — اضغط «اتصل» جنب العنوان وهنسجّلها أول مرة."
+	case strings.Contains(errText, "شهادة"):
 		return "الراوتر مش مجهّز للاتصال الآمن (مفيش شهادة على 8729) — افتح «متقدم» وشوف خطوات تجهيز الراوتر."
 	case strings.Contains(low, "refused"), strings.Contains(low, "بورت"):
 		return "الراوتر رافض الاتصال على البورت 8729 — اتأكد إن api-ssl شغال عليه."

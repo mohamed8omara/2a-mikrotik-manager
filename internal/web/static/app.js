@@ -154,9 +154,17 @@ function renderConnect() {
   }
 
   setHead("وصّل البرنامج بالراوتر", "اضغط الزرار، والبرنامج يدوّر على الراوتر اللي على نفس الشبكة.");
-  if (d.error_action && d.router && d.router.host) {
+  if (d.router && d.router.host) {
     box.hidden = false;
-    box.append(el("p", "line-err", d.error_action));
+    const row = el("div", "dev-row");
+    const main = el("div", "dev-main");
+    main.append(el("strong", "", "آخر راوتر: " + d.router.host));
+    main.append(el("div", "dev-meta", "البرنامج بيجرّبه أول حاجة في كل تشغيل"));
+    const go = el("button", "primary", "اتصل");
+    go.addEventListener("click", () => askCredentials({ address: d.router.host, saved: true }));
+    row.append(main, go);
+    box.append(row);
+    if (d.error_action) box.append(el("p", "line-err", d.error_action));
   }
 }
 

@@ -51,6 +51,9 @@ type Device struct {
 	CertSubject string `json:"certificate_subject,omitempty"`
 	// Current marks the address the program is configured to use right now.
 	Current bool `json:"current"`
+	// Saved marks the address the user connected to last time. It is tried
+	// before anything else, and it may well sit on another subnet.
+	Saved bool `json:"saved"`
 }
 
 // Local is one IPv4 network this machine is connected to.
@@ -122,7 +125,7 @@ func broadcast(netIP net.IP, mask net.IPMask) net.IP {
 
 // Discover looks for routers for at most budget. MNDP runs first, then the TCP
 // sweep fills in devices whose MNDP did not answer.
-func Discover(ctx context.Context, budget time.Duration) Result {
+func Discover(ctx context.Context, budget time.Duration, known ...string) Result {
 	start := time.Now()
 	if budget <= 0 {
 		budget = 6 * time.Second
@@ -141,6 +144,20 @@ func Discover(ctx context.Context, budget time.Duration) Result {
 		}
 		seen[key] = true
 		res.Devices = append(res.Devices, d)
+	}
+
+	// The address the user already uses comes first: it is often on another
+	// subnet (a router on 5.5.5.1 while the laptop is on 192.168.1.x), where
+	// neither broadcast nor the /24 sweep can reach it.
+	for _, k := range known {
+		k = strings.TrimSpace(k)
+		if k == "" || ctx.Err() != nil {
+			continue
+		}
+		if d := probeHost(ctx, k, 1200*time.Millisecond); d != nil {
+			d.Saved = true
+			add(*d)
+		}
 	}
 
 	mndpBudget := budget / 2
@@ -169,6 +186,13 @@ func Discover(ctx context.Context, budget time.Duration) Result {
 	})
 	if len(res.Devices) == 0 {
 		res.Note = emptyNote(locals)
+		for _, k := range known {
+			if strings.TrimSpace(k) != "" {
+				res.Note = "آخر عنوان استخدمته (" + strings.TrimSpace(k) + ") مردّش، ومفيش راوتر تاني على " +
+					strings.Join(networks(locals), " و ") + ". اتأكد إن الراوتر شغال وإن اللابتوب على شبكته، أو اكتب العنوان تحت."
+				break
+			}
+		}
 	}
 	res.DurationMS = time.Since(start).Milliseconds()
 	return res
@@ -180,6 +204,14 @@ func lessIP(a, b string) bool {
 		return a < b
 	}
 	return binary.BigEndian.Uint32(ia) < binary.BigEndian.Uint32(ib)
+}
+
+func networks(locals []Local) []string {
+	out := make([]string, 0, len(locals))
+	for _, l := range locals {
+		out = append(out, l.Network)
+	}
+	return out
 }
 
 func emptyNote(locals []Local) string {

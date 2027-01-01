@@ -2,7 +2,10 @@ package discovery
 
 import (
 	"encoding/binary"
+	"net"
+	"strings"
 	"testing"
+	"time"
 )
 
 func tlv(typ int, val []byte) []byte {
@@ -89,5 +92,46 @@ func TestSweepNeverScansWideNetworks(t *testing.T) {
 	n, devs := sweep(t.Context(), locals, 500*1e6)
 	if n != 0 || len(devs) != 0 {
 		t.Fatalf("wide network was swept: %d hosts", n)
+	}
+}
+
+func TestDiscoverTriesTheSavedAddressFirst(t *testing.T) {
+	ln, err := net.Listen("tcp", "127.0.0.1:8729")
+	if err != nil {
+		t.Skip("port 8729 is busy here")
+	}
+	defer ln.Close()
+	go func() {
+		for {
+			c, err := ln.Accept()
+			if err != nil {
+				return
+			}
+			_ = c.Close()
+		}
+	}()
+
+	res := Discover(t.Context(), 1500*time.Millisecond, "127.0.0.1")
+	var saved *Device
+	for i := range res.Devices {
+		if res.Devices[i].Address == "127.0.0.1" {
+			saved = &res.Devices[i]
+		}
+	}
+	if saved == nil {
+		t.Fatalf("the saved address was not tried: %+v", res.Devices)
+	}
+	if !saved.Saved {
+		t.Error("device is not marked as the saved address")
+	}
+}
+
+func TestEmptyNoteMentionsTheSavedAddress(t *testing.T) {
+	res := Discover(t.Context(), 800*time.Millisecond, "10.9.9.9")
+	if len(res.Devices) != 0 {
+		t.Skip("something answered on the network")
+	}
+	if !strings.Contains(res.Note, "10.9.9.9") {
+		t.Errorf("note does not mention the saved address: %q", res.Note)
 	}
 }
