@@ -63,7 +63,7 @@ function renderStatus() {
     pill.textContent = "وضع تجربة — مفيش راوتر";
   } else if (d.info) {
     pill.className = "pill pill-ok";
-    pill.textContent = "متصل بالراوتر";
+    pill.textContent = "متصل";
   } else {
     pill.className = "pill pill-bad";
     pill.textContent = "مش متصل";
@@ -138,7 +138,8 @@ function renderConnect() {
   }
 
   if (d.connected && d.info) {
-    setHead("متصل بالراوتر", "البرنامج جاهز يكتب كروت على الراوتر.");
+    setHead("متصل", "البرنامج جاهز يكتب كروت على الراوتر.");
+    $("#btn-find").hidden = true;
     box.hidden = false;
     box.append(
       kv("الراوتر", d.info.identity || d.router.host),

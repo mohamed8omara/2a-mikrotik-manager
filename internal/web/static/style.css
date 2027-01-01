@@ -198,3 +198,7 @@ details.adv .card { border: none; padding: 0 0 14px; box-shadow: none; }
 
 .setup-block { margin-top: 16px; border-top: 1px solid var(--line); padding-top: 14px; }
 .setup-block pre { direction: ltr; text-align: left; background: #f6f8f7; border: 1px solid var(--line); border-radius: 10px; padding: 12px; font-size: 12px; overflow-x: auto; white-space: pre; }
+
+#connect-box .kv { display: flex; justify-content: space-between; align-items: baseline; gap: 14px; padding: 9px 2px; border-bottom: 1px solid var(--line); }
+#connect-box .kv span { color: var(--muted); font-size: 13px; }
+#connect-box .kv strong { font-size: 15px; direction: ltr; unicode-bidi: isolate; }
