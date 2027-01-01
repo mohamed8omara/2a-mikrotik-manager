@@ -203,7 +203,7 @@ function renderFound(res) {
   devs.forEach((d) => {
     const row = el("div", "dev-row");
     const main = el("div", "dev-main");
-    main.append(el("strong", "", d.identity || d.address));
+    main.append(el("strong", "", d.identity || (d.saved ? "الراوتر اللي بتستخدمه" : "راوتر ميكروتيك")));
     const bits = [d.address];
     if (d.board) bits.push(d.board);
     if (d.version) bits.push("RouterOS " + d.version);
