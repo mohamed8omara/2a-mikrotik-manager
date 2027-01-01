@@ -227,6 +227,15 @@
   <!-- الإعدادات -->
   <section id="view-settings" class="view">
     <div class="card">
+      <div class="card-head">
+        <h2>البحث عن الراوتر على الشبكة</h2>
+        <button id="btn-discover" class="primary">دوّر على الراوتر</button>
+      </div>
+      <p class="muted small">البحث بيشتغل لو اللابتوب والراوتر على نفس الشبكة (نفس الكابل أو نفس الواي فاي). بيبعت طلب MikroTik (MNDP) على 5678 وبيعمل فحص سريع لبورتات 8291 و8729 على شبكة اللابتوب. لو الراوتر على شبكة تانية، البحث مش هيلاقيه واكتب عنوانه في الخانة تحت.</p>
+      <div id="discover-box" class="router-box" hidden></div>
+    </div>
+
+    <div class="card">
       <div class="card-head"><h2>طريقة التشغيل</h2></div>
       <div class="radio-row">
         <label class="radio">

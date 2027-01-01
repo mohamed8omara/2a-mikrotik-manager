@@ -14,6 +14,7 @@ import (
 
 	"2a-hotspot-cards/internal/cards"
 	"2a-hotspot-cards/internal/config"
+	"2a-hotspot-cards/internal/discovery"
 	"2a-hotspot-cards/internal/mikrotik"
 	"2a-hotspot-cards/internal/pdfsheet"
 	"2a-hotspot-cards/internal/secret"
@@ -21,7 +22,7 @@ import (
 )
 
 // Version is the program version shown in the UI.
-const Version = "0.1.0"
+const Version = "0.1.2"
 
 //go:embed static
 var staticFS embed.FS
@@ -99,6 +100,9 @@ func (a *App) connect() {
 	cl, err := mikrotik.Dial(ctx, a.cfg.Router)
 	if err != nil {
 		a.lastErr = err.Error()
+		if hint := discovery.SubnetHint(a.cfg.Router.Host); hint != "" {
+			a.lastErr += " — " + hint
+		}
 		return
 	}
 	info, err := cl.Test(ctx)
@@ -163,6 +167,7 @@ func (a *App) Routes() http.Handler {
 	mux.HandleFunc("/api/state", a.handleState)
 	mux.HandleFunc("/api/connect", a.handleConnect)
 	mux.HandleFunc("/api/probe", a.handleProbe)
+	mux.HandleFunc("/api/discover", a.handleDiscover)
 	mux.HandleFunc("/api/sessions", a.handleSessions)
 	mux.HandleFunc("/api/batches", a.handleBatches)
 	mux.HandleFunc("/api/batches/", a.handleBatchDetail)

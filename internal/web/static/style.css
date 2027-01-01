@@ -113,6 +113,18 @@ input:focus { outline: 2px solid #bfe0cf; border-color: var(--green); }
 .link-btn { background: none; border: 0; color: var(--green); font-weight: 600; padding: 2px 6px; }
 .link-btn.danger { color: #a12a2a; }
 
+/* a grid display would otherwise beat the hidden attribute */
+[hidden] { display: none !important; }
+
+.dev-row {
+  display: flex; align-items: center; justify-content: space-between; gap: 12px;
+  background: #fbfdfc; border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px;
+}
+.dev-main { min-width: 0; }
+.dev-main strong { display: block; font-size: 15px; margin-bottom: 2px; }
+.dev-meta { color: var(--muted); font-size: 12px; line-height: 1.8; overflow-wrap: anywhere; }
+.dev-row button { flex: 0 0 auto; }
+.router-box .dev-row { grid-column: 1 / -1; }
 .router-box { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 10px; }
 .router-box .kv { background: #fbfdfc; border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; }
 .router-box .kv span { display: block; color: var(--muted); font-size: 12px; }
@@ -136,6 +148,7 @@ input[dir=ltr] { text-align: left; direction: ltr; }
 .warn-box { border-color: #f0cfa8; background: #fff8ef; }
 .warn-box strong { font-size: 13px; line-height: 1.5; }
 .router-box button { grid-column: 1 / -1; justify-self: start; }
+.router-box > p { grid-column: 1 / -1; }
 
 .chips { display: flex; flex-wrap: wrap; gap: 6px; margin: 6px 0 12px; }
 .chip {

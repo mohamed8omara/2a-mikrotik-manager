@@ -74,6 +74,7 @@ function renderStatus() {
   box.innerHTML = "";
   if (d.mode === "mock") {
     box.append(kv("الوضع", "تجربة محلية"), kv("الراوتر", "غير مستخدم"), kv("ملف البيانات", d.data_dir));
+    box.append(discoverButton("عايز تشتغل على الراوتر الحقيقي؟ دوّر عليه على الشبكة"));
   } else if (d.info) {
     box.append(
       kv("الهوية", d.info.identity || "—"),
@@ -88,6 +89,7 @@ function renderStatus() {
     const err = el("div", "kv");
     err.append(el("span", "", "الخطأ"), el("strong", "", d.last_error || "مفيش اتصال"));
     box.append(err);
+    box.append(discoverButton("دوّر على الراوتر على الشبكة"));
   }
 
   const st = d.stats || {};
@@ -95,6 +97,72 @@ function renderStatus() {
   $("#stat-total").textContent = st.total_cards ?? 0;
   $("#stat-revenue").textContent = st.revenue_egp ?? 0;
   $("#stat-batches").textContent = st.total_batches ?? 0;
+}
+
+function discoverButton(label) {
+  const b = el("button", "ghost", label || "دوّر على الراوتر على الشبكة");
+  b.addEventListener("click", () => { switchView("settings"); runDiscovery(); });
+  return b;
+}
+
+async function runDiscovery() {
+  const box = $("#discover-box");
+  const btn = $("#btn-discover");
+  box.hidden = false;
+  box.innerHTML = "";
+  box.append(el("p", "muted small", "بيدوّر على الشبكة… (٦ ثواني)"));
+  btn.disabled = true;
+  try {
+    renderDiscovery(await api("/api/discover", { method: "POST" }));
+  } catch (e) {
+    box.innerHTML = "";
+    box.append(el("p", "", e.message));
+  } finally {
+    btn.disabled = false;
+  }
+}
+
+function renderDiscovery(res) {
+  const box = $("#discover-box");
+  box.hidden = false;
+  box.innerHTML = "";
+  const locals = res.local || [];
+  if (locals.length) {
+    box.append(kv("شبكة اللابتوب", locals.map((l) => l.address + " — " + l.network).join("   |   ")));
+  }
+  (res.devices || []).forEach((d) => {
+    const row = el("div", "dev-row");
+    const left = el("div", "dev-main");
+    left.append(el("strong", "", d.identity || d.address));
+    const bits = [];
+    if (d.address) bits.push(d.address);
+    if (d.board) bits.push(d.board);
+    if (d.version) bits.push("RouterOS " + d.version);
+    if (d.mac) bits.push(d.mac);
+    if (d.open_ports && d.open_ports.length) bits.push("بورتات مفتوحة: " + d.open_ports.join(" / "));
+    if (d.source === "port") bits.push("من فحص البورتات (MNDP مردّش)");
+    left.append(el("div", "dev-meta", bits.join(" — ")));
+    if (d.fingerprint_sha256) {
+      left.append(el("div", "dev-meta", "بصمة الشهادة: " + d.fingerprint_sha256.slice(0, 23) + "…"));
+    }
+    const use = el("button", "ghost", d.current ? "مستخدم حاليًا" : "استخدم العنوان");
+    use.disabled = !!d.current;
+    use.addEventListener("click", () => {
+      $("#f-host").value = d.address;
+      const radio = document.querySelector('input[name=mode][value=router]');
+      if (radio) radio.checked = true;
+      toast("العنوان اتحط — كمّل يوزر الإدارة والباسورد، وبعدين افحص الشهادة");
+      $("#btn-probe").scrollIntoView({ block: "center" });
+    });
+    row.append(left, use);
+    box.append(row);
+  });
+  if (!res.devices || !res.devices.length) {
+    box.append(el("p", "", res.note || "مفيش نتيجة."));
+  } else {
+    if (res.note) box.append(el("p", "muted small", res.note));
+    box.append(el("p", "muted small", "بعد ما تختار العنوان: اختار «راوتر حقيقي»، اكتب يوزر الإدارة والباسورد، واضغط «افحص شهادة الراوتر» واعتمد البصمة (أو ملف CA) قبل الحفظ."));
+  }
 }
 
 function kv(k, v) {
@@ -350,6 +418,7 @@ document.addEventListener("DOMContentLoaded", async () => {
   $("#btn-generate").addEventListener("click", generate);
   $("#btn-save").addEventListener("click", saveSettings);
   $("#btn-probe").addEventListener("click", probeCertificate);
+  $("#btn-discover").addEventListener("click", runDiscovery);
   $("#btn-live-refresh").addEventListener("click", () => loadLive());
   $("#btn-money-refresh").addEventListener("click", () => loadAccounting());
   $("#btn-calc").addEventListener("click", runCalc);
