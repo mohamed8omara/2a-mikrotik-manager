@@ -47,7 +47,7 @@ func (a *App) createBatch(w http.ResponseWriter, r *http.Request) {
 	}
 	rt, err := a.Router()
 	if err != nil {
-		writeErr(w, 503, "مفيش اتصال بالراوتر: "+err.Error())
+		writeErr(w, 503, err.Error())
 		return
 	}
 	ctx, cancel := context.WithTimeout(r.Context(), time.Duration(30+body.Qty)*time.Second)

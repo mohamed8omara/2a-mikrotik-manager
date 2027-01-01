@@ -32,11 +32,13 @@ type Config struct {
 
 func Default() Config {
 	return Config{
-		Mode: "mock",
+		// A fresh install looks for a real router: the connect screen drives
+		// the search, and the demo mode is a deliberate choice in "متقدم".
+		Mode: "router",
 		Router: mikrotik.Config{
-			Host:       "192.168.88.1",
+			Host:       "",
 			Port:       8729,
-			User:       "2a-cards",
+			User:       "",
 			TimeoutSec: 10,
 		},
 		PackageCapBytes: int64(300) * 1000 * 1000 * 1000,
@@ -64,7 +66,7 @@ func Load(path string) (Config, error) {
 		return Default(), err
 	}
 	if c.Mode != "router" && c.Mode != "mock" {
-		c.Mode = "mock"
+		c.Mode = "router"
 	}
 	if c.Router.Port == 0 {
 		c.Router.Port = 8729

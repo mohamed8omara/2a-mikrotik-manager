@@ -22,7 +22,7 @@ import (
 )
 
 // Version is the program version shown in the UI.
-const Version = "0.1.2"
+const Version = "0.1.3"
 
 //go:embed static
 var staticFS embed.FS
@@ -120,9 +120,9 @@ func (a *App) Router() (mikrotik.Router, error) {
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	if a.router == nil {
-		msg := a.lastErr
+		msg := friendlyError(a.cfg.Router.Host, a.cfg.Mode, a.lastErr)
 		if msg == "" {
-			msg = "مفيش اتصال بالراوتر"
+			msg = "مفيش اتصال بالراوتر — افتح «الاتصال» ووصّل البرنامج بالراوتر الأول."
 		}
 		return nil, fmt.Errorf("%s", msg)
 	}
@@ -168,6 +168,7 @@ func (a *App) Routes() http.Handler {
 	mux.HandleFunc("/api/connect", a.handleConnect)
 	mux.HandleFunc("/api/probe", a.handleProbe)
 	mux.HandleFunc("/api/discover", a.handleDiscover)
+	mux.HandleFunc("/api/settings", a.handleSettings)
 	mux.HandleFunc("/api/sessions", a.handleSessions)
 	mux.HandleFunc("/api/batches", a.handleBatches)
 	mux.HandleFunc("/api/batches/", a.handleBatchDetail)
@@ -193,10 +194,16 @@ type stateResponse struct {
 	DataDir   string          `json:"data_dir"`
 	Version   string          `json:"version"`
 	Router    routerView      `json:"router"`
+	// ErrorAction is a single sentence telling the user what to do now.
+	ErrorAction string `json:"error_action"`
+	Connected   bool   `json:"connected"`
 	// password handling for the settings screen
 	PasswordSaved bool   `json:"password_saved"` // survives a restart
 	PasswordSet   bool   `json:"password_set"`   // available for this run
 	PasswordStore string `json:"password_store"`
+	// package quota, edited from "متقدم"
+	PackageCapGB    float64 `json:"package_cap_gb"`
+	LowQuotaPercent int     `json:"low_quota_percent"`
 }
 
 type routerView struct {
@@ -216,16 +223,20 @@ func (a *App) handleState(w http.ResponseWriter, r *http.Request) {
 	a.mu.Unlock()
 	st, _ := a.Store.Stats()
 	writeJSON(w, stateResponse{
-		Mode:          cfg.Mode,
-		Info:          info,
-		LastError:     lastErr,
-		Packages:      a.Packages,
-		Stats:         st,
-		DataDir:       a.DataDir,
-		Version:       Version,
-		PasswordSaved: cfg.PasswordEnc != "",
-		PasswordSet:   cfg.PasswordEnc != "" || cfg.Router.Password != "",
-		PasswordStore: passwordStoreLabel(),
+		Mode:            cfg.Mode,
+		Info:            info,
+		LastError:       lastErr,
+		Packages:        a.Packages,
+		Stats:           st,
+		DataDir:         a.DataDir,
+		Version:         Version,
+		ErrorAction:     friendlyError(cfg.Router.Host, cfg.Mode, lastErr),
+		Connected:       info != nil && cfg.Mode == "router",
+		PasswordSaved:   cfg.PasswordEnc != "",
+		PasswordSet:     cfg.PasswordEnc != "" || cfg.Router.Password != "",
+		PasswordStore:   passwordStoreLabel(),
+		PackageCapGB:    float64(cfg.PackageCapBytes) / (1000 * 1000 * 1000),
+		LowQuotaPercent: cfg.LowQuotaPercent,
 		Router: routerView{
 			Host:              cfg.Router.Host,
 			Port:              cfg.Router.Port,
@@ -308,6 +319,7 @@ func (a *App) handleProbe(w http.ResponseWriter, r *http.Request) {
 		Host       string `json:"host"`
 		Port       int    `json:"port"`
 		ServerName string `json:"server_name"`
+		TimeoutSec int    `json:"timeout_sec"`
 	}
 	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
 		writeErr(w, 400, "طلب غير صالح")
@@ -324,6 +336,9 @@ func (a *App) handleProbe(w http.ResponseWriter, r *http.Request) {
 	}
 	if body.ServerName != "" {
 		cfg.ServerName = strings.TrimSpace(body.ServerName)
+	}
+	if body.TimeoutSec >= 2 && body.TimeoutSec <= 20 {
+		cfg.TimeoutSec = body.TimeoutSec
 	}
 	ctx, cancel := context.WithTimeout(r.Context(), time.Duration(cfg.TimeoutSec+5)*time.Second)
 	defer cancel()

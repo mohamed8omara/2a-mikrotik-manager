@@ -74,7 +74,7 @@ function renderStatus() {
   box.innerHTML = "";
   if (d.mode === "mock") {
     box.append(kv("الوضع", "تجربة محلية"), kv("الراوتر", "غير مستخدم"), kv("ملف البيانات", d.data_dir));
-    box.append(discoverButton("عايز تشتغل على الراوتر الحقيقي؟ دوّر عليه على الشبكة"));
+    box.append(connectLink());
   } else if (d.info) {
     box.append(
       kv("الهوية", d.info.identity || "—"),
@@ -89,8 +89,11 @@ function renderStatus() {
     const err = el("div", "kv");
     err.append(el("span", "", "الخطأ"), el("strong", "", d.last_error || "مفيش اتصال"));
     box.append(err);
-    box.append(discoverButton("دوّر على الراوتر على الشبكة"));
+    box.append(connectLink());
   }
+
+  const need = $("#gen-need-router");
+  if (need) need.hidden = !(d.mode !== "mock" && !d.connected);
 
   const st = d.stats || {};
   $("#stat-today").textContent = st.today_cards ?? 0;
@@ -99,69 +102,293 @@ function renderStatus() {
   $("#stat-batches").textContent = st.total_batches ?? 0;
 }
 
-function discoverButton(label) {
-  const b = el("button", "ghost", label || "دوّر على الراوتر على الشبكة");
-  b.addEventListener("click", () => { switchView("settings"); runDiscovery(); });
+// ---------- الاتصال ----------
+const conn = { device: null };
+
+function connectLink() {
+  const b = el("button", "ghost", "شاشة الاتصال بالراوتر");
+  b.addEventListener("click", () => switchView("connect"));
   return b;
 }
 
-async function runDiscovery() {
-  const box = $("#discover-box");
-  const btn = $("#btn-discover");
-  box.hidden = false;
+function cbox() { return $("#connect-box"); }
+
+function setHead(title, sub) {
+  $("#connect-title").textContent = title;
+  $("#connect-sub").textContent = sub || "";
+}
+
+function renderConnect() {
+  const d = state.data;
+  const box = cbox();
+  box.hidden = true;
   box.innerHTML = "";
-  box.append(el("p", "muted small", "بيدوّر على الشبكة… (٦ ثواني)"));
-  btn.disabled = true;
-  try {
-    renderDiscovery(await api("/api/discover", { method: "POST" }));
-  } catch (e) {
-    box.innerHTML = "";
-    box.append(el("p", "", e.message));
-  } finally {
-    btn.disabled = false;
+  $("#btn-find").hidden = false;
+  $("#btn-find").textContent = "دوّر على الراوتر";
+  if (!d) return;
+
+  if (d.mode === "mock") {
+    setHead("البرنامج على وضع التجربة", "مفيش اتصال بأي راوتر. الكروت اللي بتطلع هنا مش على الراوتر.");
+    $("#btn-find").hidden = true;
+    box.hidden = false;
+    const back = el("button", "primary", "شغّل على الراوتر الحقيقي");
+    back.addEventListener("click", () => setMode("router"));
+    box.append(back);
+    return;
+  }
+
+  if (d.connected && d.info) {
+    setHead("متصل بالراوتر", "البرنامج جاهز يكتب كروت على الراوتر.");
+    box.hidden = false;
+    box.append(
+      kv("الراوتر", d.info.identity || d.router.host),
+      kv("الموديل", d.info.board_name || "—"),
+      kv("إصدار RouterOS", d.info.version || "—"),
+      kv("العنوان", d.router.host + ":" + d.router.port),
+    );
+    const again = el("button", "ghost", "تغيير الراوتر");
+    again.addEventListener("click", startFind);
+    box.append(again);
+    return;
+  }
+
+  setHead("وصّل البرنامج بالراوتر", "اضغط الزرار، والبرنامج يدوّر على الراوتر اللي على نفس الشبكة.");
+  if (d.error_action && d.router && d.router.host) {
+    box.hidden = false;
+    box.append(el("p", "line-err", d.error_action));
   }
 }
 
-function renderDiscovery(res) {
-  const box = $("#discover-box");
+async function startFind() {
+  const btn = $("#btn-find");
+  const box = cbox();
+  btn.disabled = true;
+  btn.textContent = "بيدوّر…";
   box.hidden = false;
   box.innerHTML = "";
-  const locals = res.local || [];
-  if (locals.length) {
-    box.append(kv("شبكة اللابتوب", locals.map((l) => l.address + " — " + l.network).join("   |   ")));
+  box.append(el("p", "muted", "بندوّر على الشبكة… ثواني"));
+  try {
+    renderFound(await api("/api/discover", { method: "POST" }));
+  } catch (e) {
+    box.innerHTML = "";
+    box.append(el("p", "line-err", "البحث ما اشتغلش — جرّب تاني."));
+  } finally {
+    btn.disabled = false;
+    btn.textContent = "دوّر على الراوتر تاني";
   }
-  (res.devices || []).forEach((d) => {
+}
+
+function renderFound(res) {
+  const box = cbox();
+  box.hidden = false;
+  box.innerHTML = "";
+  $("#btn-find").hidden = true;
+  const devs = res.devices || [];
+  if (!devs.length) {
+    setHead("مالقيناش راوتر", "");
+    box.append(el("p", "", "مالقيتش راوتر على الشبكة. وصّل كابل الراوتر باللابتوب، أو اكتب عنوان الراوتر تحت."));
+    box.append(manualHostForm());
+    return;
+  }
+  setHead(devs.length === 1 ? "لقينا راوتر" : "لقينا " + devs.length + " أجهزة", "اختار الراوتر واضغط اتصل.");
+  devs.forEach((d) => {
     const row = el("div", "dev-row");
-    const left = el("div", "dev-main");
-    left.append(el("strong", "", d.identity || d.address));
-    const bits = [];
-    if (d.address) bits.push(d.address);
+    const main = el("div", "dev-main");
+    main.append(el("strong", "", d.identity || d.address));
+    const bits = [d.address];
     if (d.board) bits.push(d.board);
     if (d.version) bits.push("RouterOS " + d.version);
-    if (d.mac) bits.push(d.mac);
-    if (d.open_ports && d.open_ports.length) bits.push("بورتات مفتوحة: " + d.open_ports.join(" / "));
-    if (d.source === "port") bits.push("من فحص البورتات (MNDP مردّش)");
-    left.append(el("div", "dev-meta", bits.join(" — ")));
-    if (d.fingerprint_sha256) {
-      left.append(el("div", "dev-meta", "بصمة الشهادة: " + d.fingerprint_sha256.slice(0, 23) + "…"));
-    }
-    const use = el("button", "ghost", d.current ? "مستخدم حاليًا" : "استخدم العنوان");
-    use.disabled = !!d.current;
-    use.addEventListener("click", () => {
-      $("#f-host").value = d.address;
-      const radio = document.querySelector('input[name=mode][value=router]');
-      if (radio) radio.checked = true;
-      toast("العنوان اتحط — كمّل يوزر الإدارة والباسورد، وبعدين افحص الشهادة");
-      $("#btn-probe").scrollIntoView({ block: "center" });
-    });
-    row.append(left, use);
+    main.append(el("div", "dev-meta", bits.join(" — ")));
+    const b = el("button", "primary", "اتصل");
+    b.addEventListener("click", () => askCredentials(d));
+    row.append(main, b);
     box.append(row);
   });
-  if (!res.devices || !res.devices.length) {
-    box.append(el("p", "", res.note || "مفيش نتيجة."));
-  } else {
-    if (res.note) box.append(el("p", "muted small", res.note));
-    box.append(el("p", "muted small", "بعد ما تختار العنوان: اختار «راوتر حقيقي»، اكتب يوزر الإدارة والباسورد، واضغط «افحص شهادة الراوتر» واعتمد البصمة (أو ملف CA) قبل الحفظ."));
+  const again = el("button", "ghost", "دوّر تاني");
+  again.addEventListener("click", startFind);
+  box.append(again);
+}
+
+function manualHostForm() {
+  const wrap = el("div", "cred");
+  const l = document.createElement("label");
+  l.textContent = "عنوان الراوتر";
+  const i = document.createElement("input");
+  i.type = "text";
+  i.dir = "ltr";
+  i.id = "c-host";
+  i.placeholder = "192.168.88.1";
+  l.append(i);
+  wrap.append(l);
+  const go = el("button", "primary", "اتصل بالعنوان ده");
+  go.addEventListener("click", () => {
+    const host = i.value.trim();
+    if (!host) { toast("اكتب عنوان الراوتر الأول", true); return; }
+    askCredentials({ address: host });
+  });
+  wrap.append(go);
+  return wrap;
+}
+
+function askCredentials(dev) {
+  conn.device = dev;
+  $("#btn-find").hidden = true;
+  const box = cbox();
+  box.hidden = false;
+  box.innerHTML = "";
+  setHead("بيانات الدخول", "اكتب يوزر الراوتر والباسورد مرة واحدة، وهنفتكرهم.");
+  const wrap = el("div", "cred");
+  const ul = document.createElement("label");
+  ul.textContent = "يوزر الراوتر";
+  const ui = document.createElement("input");
+  ui.type = "text";
+  ui.dir = "ltr";
+  ui.id = "c-user";
+  ui.value = (state.data && state.data.router && state.data.router.user) || "admin";
+  ul.append(ui);
+  const pl = document.createElement("label");
+  pl.textContent = "الباسورد";
+  const pi = document.createElement("input");
+  pi.type = "password";
+  pi.dir = "ltr";
+  pi.id = "c-pass";
+  pi.placeholder = (state.data && state.data.password_set) ? "الباسورد محفوظ — سيبه فاضي لو مش عايز تغيّره" : "";
+  pl.append(pi);
+  wrap.append(ul, pl);
+  box.append(wrap);
+  const go = el("button", "primary", "اتصل");
+  const back = el("button", "ghost", "رجوع");
+  const actions = el("div", "actions");
+  actions.append(go, back);
+  box.append(actions);
+  go.addEventListener("click", () => tryConnect(dev, ui.value.trim(), pi.value));
+  back.addEventListener("click", startFind);
+  ui.focus();
+}
+
+async function tryConnect(dev, user, pass) {
+  const box = cbox();
+  let fp = dev.fingerprint_sha256 || "";
+  if (!fp) {
+    box.innerHTML = "";
+    setHead("بنتأكد من الراوتر", "ثانية واحدة…");
+    try {
+      const info = await api("/api/probe", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ host: dev.address, port: 8729, timeout_sec: 5 }),
+      });
+      fp = info.fingerprint_sha256;
+    } catch (e) {
+      box.hidden = false;
+      setHead("مش قادرين نوصل", "");
+      const arabic = /[\u0600-\u06FF]/.test(e.message || "");
+      box.append(el("p", "line-err", arabic
+        ? e.message
+        : "مش قادرين نوصل بالراوتر على 8729 — اتأكد إنه شغال وإن اللابتوب على نفس شبكته."));
+      const back = el("button", "ghost", "رجوع");
+      back.addEventListener("click", startFind);
+      box.append(back);
+      return;
+    }
+  }
+  const saved = state.data && state.data.router && state.data.router.fingerprint_sha256;
+  if (saved && saved.toLowerCase() === fp.toLowerCase()) {
+    await sendConnect(dev, user, pass, fp);
+    return;
+  }
+  confirmFingerprint(dev, user, pass, fp);
+}
+
+function confirmFingerprint(dev, user, pass, fp) {
+  const box = cbox();
+  $("#btn-find").hidden = true;
+  box.hidden = false;
+  box.innerHTML = "";
+  setHead("نتأكد إن ده الراوتر بتاعك", "");
+  box.append(el("p", "", "بصمة الراوتر: " + fp.slice(0, 16) + "…"));
+  box.append(el("p", "muted small", "أول مرة بس: قارن البصمة باللي في WinBox ← System ← Certificates ← 2a-ssl. بعد كده مش هنسألك تاني."));
+  const yes = el("button", "primary", "أيوه، ده الراوتر — اتصل");
+  const no = el("button", "ghost", "مش متأكد");
+  const actions = el("div", "actions");
+  actions.append(yes, no);
+  box.append(actions);
+  yes.addEventListener("click", () => sendConnect(dev, user, pass, fp));
+  no.addEventListener("click", () => {
+    box.innerHTML = "";
+    setHead("وقفنا", "قارن البصمة من WinBox الأول، وبعدين ارجع اضغط «دوّر على الراوتر».");
+    const back = el("button", "ghost", "رجوع");
+    back.addEventListener("click", startFind);
+    box.append(back);
+  });
+}
+
+async function sendConnect(dev, user, pass, fp) {
+  const box = cbox();
+  box.innerHTML = "";
+  setHead("بنوصّل…", "");
+  try {
+    state.data = await api("/api/connect", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        mode: "router", host: dev.address, port: 8729, user, password: pass,
+        fingerprint_sha256: fp, ca_file: "", server_name: "",
+      }),
+    });
+    fillSettings();
+    renderStatus();
+    if (state.data.connected) {
+      toast("اتصلنا بالراوتر");
+      renderConnect();
+      switchView("home");
+    } else {
+      renderConnect();
+    }
+  } catch (e) {
+    box.hidden = false;
+    box.append(el("p", "line-err", e.message));
+  }
+}
+
+async function setMode(mode) {
+  const body = {
+    mode,
+    host: $("#f-host").value,
+    port: parseInt($("#f-port").value, 10) || 8729,
+    user: $("#f-user").value,
+    password: $("#f-pass").value,
+    ca_file: $("#f-ca").value,
+    fingerprint_sha256: $("#f-fp").value,
+    server_name: $("#f-sn").value,
+  };
+  try {
+    state.data = await api("/api/connect", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+    fillSettings();
+    renderStatus();
+    renderConnect();
+    toast(mode === "mock" ? "شغّلنا وضع التجربة" : "رجّعنا الاتصال بالراوتر");
+  } catch (e) {
+    toast(e.message, true);
+  }
+}
+
+async function saveCap() {
+  $("#cap-hint").textContent = "بيحفظ…";
+  try {
+    state.data = await api("/api/settings", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        package_cap_gb: parseFloat($("#f-cap").value) || 0,
+        low_quota_percent: parseInt($("#f-lowq").value, 10) || 0,
+      }),
+    });
+    $("#cap-hint").textContent = "تم";
+    renderStatus();
+  } catch (e) {
+    $("#cap-hint").textContent = "";
+    toast(e.message, true);
   }
 }
 
@@ -200,17 +427,19 @@ async function loadState() {
   renderStatus();
   renderPackages();
   fillSettings();
+  renderConnect();
 }
 
 function fillSettings() {
   const d = state.data;
-  document.querySelectorAll('input[name=mode]').forEach((r) => { r.checked = r.value === d.mode; });
   $("#f-host").value = d.router.host || "";
   $("#f-port").value = d.router.port || 8729;
   $("#f-user").value = d.router.user || "";
   $("#f-ca").value = d.router.ca_file || "";
   $("#f-fp").value = d.router.fingerprint_sha256 || "";
   $("#f-sn").value = d.router.server_name || "";
+  if (document.activeElement !== $("#f-cap")) $("#f-cap").value = Math.round(d.package_cap_gb || 300);
+  if (document.activeElement !== $("#f-lowq")) $("#f-lowq").value = d.low_quota_percent || 15;
   const note = $("#pass-note");
   if (d.password_store === "dpapi") {
     note.textContent = d.password_saved
@@ -371,7 +600,7 @@ async function generate() {
 }
 
 async function saveSettings() {
-  const mode = document.querySelector('input[name=mode]:checked').value;
+  const mode = (state.data && state.data.mode) || "router";
   const body = {
     mode,
     host: $("#f-host").value,
@@ -418,7 +647,19 @@ document.addEventListener("DOMContentLoaded", async () => {
   $("#btn-generate").addEventListener("click", generate);
   $("#btn-save").addEventListener("click", saveSettings);
   $("#btn-probe").addEventListener("click", probeCertificate);
-  $("#btn-discover").addEventListener("click", runDiscovery);
+  $("#btn-find").addEventListener("click", startFind);
+  $("#btn-mock-on").addEventListener("click", () => setMode("mock"));
+  $("#btn-mock-off").addEventListener("click", () => setMode("router"));
+  $("#btn-save-cap").addEventListener("click", saveCap);
+  $("#btn-go-connect").addEventListener("click", () => switchView("connect"));
+  $("#btn-copy-setup").addEventListener("click", async () => {
+    try {
+      await navigator.clipboard.writeText($("#router-setup").textContent);
+      $("#copy-hint").textContent = "اتنسخت";
+    } catch (e) {
+      $("#copy-hint").textContent = "انسخها بإيدك من الصندوق";
+    }
+  });
   $("#btn-live-refresh").addEventListener("click", () => loadLive());
   $("#btn-money-refresh").addEventListener("click", () => loadAccounting());
   $("#btn-calc").addEventListener("click", runCalc);
@@ -454,7 +695,13 @@ document.addEventListener("DOMContentLoaded", async () => {
     toast(e.message, true);
   }
   const start = (location.hash || "").replace("#", "");
-  if (start && document.getElementById("view-" + start)) switchView(start);
+  if (start && document.getElementById("view-" + start)) {
+    switchView(start);
+  } else if (state.data && !state.data.connected) {
+    switchView("connect");
+  } else {
+    switchView("home");
+  }
 });
 
 async function probeCertificate() {

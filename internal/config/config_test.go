@@ -60,3 +60,31 @@ func TestDefaultsAreFilled(t *testing.T) {
 		t.Fatalf("defaults missing: %+v", c)
 	}
 }
+
+func TestDefaultWaitsForARealRouter(t *testing.T) {
+	c := Default()
+	if c.Mode != "router" {
+		t.Errorf("a fresh install must look for a real router, got mode %q", c.Mode)
+	}
+	if c.Router.Host != "" {
+		t.Errorf("no address should be assumed, got %q", c.Router.Host)
+	}
+	if c.Router.Port != 8729 {
+		t.Errorf("port = %d", c.Router.Port)
+	}
+}
+
+func TestUnknownModeFallsBackToRouter(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "config.json")
+	if err := os.WriteFile(path, []byte(`{"mode":"weird"}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	c, err := Load(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if c.Mode != "router" {
+		t.Errorf("mode = %q, want router", c.Mode)
+	}
+}

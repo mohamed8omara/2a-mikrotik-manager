@@ -128,7 +128,9 @@ func DescribeTLSFailure(err error) string {
 		return "الشهادة تاريخها مش مطابق لساعة اللاب (ساعة الراوتر غالبًا غلط). استخدم البصمة بدل ملف CA، وظبط وقت الراوتر."
 	case strings.Contains(msg, "connection refused"):
 		return "الراوتر رفض الاتصال على البورت ده — خدمة api-ssl غالبًا مقفولة أو البورت مختلف."
-	case strings.Contains(msg, "no such host"), strings.Contains(msg, "i/o timeout"):
+	case strings.Contains(msg, "no such host"), strings.Contains(msg, "i/o timeout"),
+		strings.Contains(msg, "timed out"), strings.Contains(msg, "deadline exceeded"),
+		strings.Contains(msg, "unreachable"), strings.Contains(msg, "network is down"):
 		return "مش لاقي الراوتر على العنوان ده — اتأكد إن اللاب على شبكة الإدارة وإن العنوان صح."
 	}
 	return msg
