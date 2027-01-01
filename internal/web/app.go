@@ -22,7 +22,7 @@ import (
 )
 
 // Version is the program version shown in the UI.
-const Version = "0.1.5"
+const Version = "0.1.6"
 
 //go:embed static
 var staticFS embed.FS
